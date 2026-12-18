@@ -39,14 +39,14 @@ URL = os.getenv("BACKEND_URL", "").rstrip("/")
 if not URL:
     try:
         URL = st.secrets.get("backend_url", "http://localhost:5000").rstrip("/")
-    except:
+    except KeyError:
         URL = "http://localhost:5000"
 
 TOKEN = os.getenv("BACKEND_TOKEN", "")
 if not TOKEN:
     try:
         TOKEN = st.secrets.get("backend_token", "")
-    except:
+    except KeyError:
         TOKEN = ""
 
 

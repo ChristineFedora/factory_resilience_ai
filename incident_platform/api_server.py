@@ -101,47 +101,53 @@ def get_incident():
                 "asset": r[3],
                 "source": r[4]
             })
-    except:
-        pass
+    except (TypeError, KeyError, IndexError) as e:
+        logger.error(f"Error fetching evidence for {inc_dict.get('id', 'unknown')}: {e}")
+        evidence = []
     
-    # Get hypotheses
+    # Get hypotheses from hyp table (not hypothesis)
     hypotheses = []
     try:
-        hyp_row = _db.execute(
-            "SELECT hyp FROM hypothesis WHERE inc=? ORDER BY rowid DESC LIMIT 1",
-            (inc_dict["id"],)
-        ).fetchone()
+        inc_id = inc_dict.get("id")
         
-        if hyp_row and hyp_row[0]:
-            hyp_data = json.loads(hyp_row[0])
-            if "hypotheses" in hyp_data:
-                hypotheses = [
-                    {
-                        "id": i,
-                        "title": h[0],
-                        "band": "LIKELY" if h[1] > 0.7 else "POSSIBLE",
-                        "description": f"Confidence: {h[1]:.1%}"
-                    }
-                    for i, h in enumerate(hyp_data["hypotheses"])
-                ]
-    except:
-        pass
+        # Only get CURRENT status ones
+        rows = _db.execute(
+            "SELECT id, name, band FROM hyp WHERE inc=? AND status='CURRENT' ORDER BY rowid DESC",
+            (inc_id,)
+        ).fetchall()
+        
+        for i, row in enumerate(rows):
+            hypotheses.append({
+                "id": row[0],
+                "title": row[1],
+                "band": row[2],
+                "description": f"Hypothesis {i+1}"
+            })
+    except Exception as e:
+        logger.error(f"Error fetching hypotheses: {type(e).__name__}: {e}")
+        hypotheses = []
     
     # Get audit trail
     audit = []
     try:
-        rows = _db.execute(
-            "SELECT type, detail, ts FROM audit WHERE inc=? ORDER BY rowid DESC LIMIT 50",
-            (inc_dict["id"],)
+        inc_id = inc_dict.get("id")
+        
+        all_rows = _db.execute(
+            "SELECT id, t, actor, kind, data FROM audit WHERE inc=? ORDER BY id DESC",
+            (inc_id,)
         ).fetchall()
-        for r in rows:
+        
+        for row in all_rows:
             audit.append({
-                "Type": r[0],
-                "Detail": r[1],
-                "Timestamp": r[2]
+                "id": row[0],
+                "timestamp": row[1],
+                "actor": row[2],
+                "type": row[3],
+                "details": row[4]
             })
-    except:
-        pass
+    except Exception as e:
+        logger.error(f"Error fetching audit: {type(e).__name__}: {e}")
+        audit = []
     
     # Build comprehensive response
     return jsonify({
@@ -259,8 +265,16 @@ def select_scenario():
         _db.commit()
         
         # Process events to populate incident
+        event_count = 0
         for ev in scenario.get("events", []):
-            _engine.handle(ev)
+            try:
+                result = _engine.handle(ev)
+                event_count += 1
+                logger.info(f"Event {event_count}: {ev.get('kind', 'unknown')} - {result}")
+            except Exception as e:
+                logger.error(f"Error processing event {event_count}: {e}")
+        
+        logger.info(f"Processed {event_count} events from scenario")
         
     except Exception as e:
         logger.error(f"Failed to load scenario: {e}")
