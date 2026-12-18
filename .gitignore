@@ -1,0 +1,7 @@
+.env
+
+.env
+**/.env
+secrets.toml
+**/secrets.toml
+__pycache__/

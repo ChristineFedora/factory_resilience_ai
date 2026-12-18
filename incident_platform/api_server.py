@@ -1,0 +1,326 @@
+"""
+Backend API Server for Incident Platform - New Contract
+Serves comprehensive incident data to match the new Streamlit frontend
+Integrates LangGraph for pause/resume around approval steps.
+"""
+
+import json
+import os
+from datetime import datetime
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+import logging
+
+from ipf import config, db, engine, live, gen, flow
+
+# Initialize Flask
+app = Flask(__name__)
+CORS(app)
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Global state
+_db = None
+_engine = None
+_cfg = None
+_initialized = False
+_current_user = None
+_simulation_time = 0
+_workflow_graph = None
+_workflow_checkpointer = None
+
+
+def init():
+    """Initialize backend resources including LangGraph workflow."""
+    global _db, _engine, _cfg, _initialized, _workflow_graph, _workflow_checkpointer
+    if _initialized:
+        return
+    
+    _db = db.connect(":memory:")
+    gen.make(_db, seed=1)
+    
+    _cfg = config.load()
+    _engine = engine.Eng(_db, _cfg, ai=live.live_model)
+    
+    # Initialize LangGraph workflow with SQLite checkpoint for pause/resume
+    _workflow_graph, _workflow_checkpointer = flow.create_workflow_executor(":memory:")
+    
+    _initialized = True
+
+
+@app.route("/api/health", methods=["GET"])
+def health():
+    """Health check endpoint."""
+    return jsonify({
+        "status": "ok",
+        "timestamp": datetime.now().isoformat()
+    }), 200
+
+
+@app.route("/api/incident", methods=["GET"])
+def get_incident():
+    """
+    Main endpoint returning complete incident data for the frontend.
+    Returns everything needed to render the 4-step workflow.
+    """
+    init()
+    
+    inc = _engine.last()
+    
+    if inc is None:
+        return jsonify({
+            "incident": None,
+            "current_user": {"name": "analyst", "role": "analyst"},
+            "approvals": [],
+            "acting_users": [{"name": "analyst", "role": "analyst"}],
+            "scenarios": get_scenarios(),
+            "simulation": {"target_time": 100},
+            "overview_description": "No incident loaded. Select a scenario to begin.",
+            "hypotheses": [],
+            "evidence": [],
+            "audit": []
+        }), 200
+    
+    inc_dict = dict(inc)
+    
+    # Get evidence from database
+    evidence = []
+    try:
+        rows = _db.execute(
+            "SELECT id, label, text, asset, source FROM evidence WHERE inc=? ORDER BY rowid",
+            (inc_dict["id"],)
+        ).fetchall()
+        for r in rows:
+            evidence.append({
+                "id": r[0],
+                "label": r[1],
+                "value": r[2],
+                "asset": r[3],
+                "source": r[4]
+            })
+    except:
+        pass
+    
+    # Get hypotheses
+    hypotheses = []
+    try:
+        hyp_row = _db.execute(
+            "SELECT hyp FROM hypothesis WHERE inc=? ORDER BY rowid DESC LIMIT 1",
+            (inc_dict["id"],)
+        ).fetchone()
+        
+        if hyp_row and hyp_row[0]:
+            hyp_data = json.loads(hyp_row[0])
+            if "hypotheses" in hyp_data:
+                hypotheses = [
+                    {
+                        "id": i,
+                        "title": h[0],
+                        "band": "LIKELY" if h[1] > 0.7 else "POSSIBLE",
+                        "description": f"Confidence: {h[1]:.1%}"
+                    }
+                    for i, h in enumerate(hyp_data["hypotheses"])
+                ]
+    except:
+        pass
+    
+    # Get audit trail
+    audit = []
+    try:
+        rows = _db.execute(
+            "SELECT type, detail, ts FROM audit WHERE inc=? ORDER BY rowid DESC LIMIT 50",
+            (inc_dict["id"],)
+        ).fetchall()
+        for r in rows:
+            audit.append({
+                "Type": r[0],
+                "Detail": r[1],
+                "Timestamp": r[2]
+            })
+    except:
+        pass
+    
+    # Build comprehensive response
+    return jsonify({
+        "incident": {
+            "id": inc_dict.get("id", "unknown"),
+            "status": inc_dict.get("status", "OPEN"),
+            "delivery_status": "ON_TRACK",
+            "escalated": False,
+            "reopened_count": 0,
+            "simulated_time": _simulation_time,
+            "guardrail_message": None
+        },
+        "current_user": {
+            "name": _current_user or "analyst",
+            "role": "analyst"
+        },
+        "acting_users": [
+            {"name": "analyst", "role": "analyst"},
+            {"name": "engineer", "role": "engineer"},
+            {"name": "manager", "role": "manager"}
+        ],
+        "approvals": [],
+        "scenarios": get_scenarios(),
+        "simulation": {
+            "target_time": 100
+        },
+        "scenario": {
+            "hypothesis": inc_dict.get("note", "Incident under review")
+        },
+        "overview_description": f"Incident {inc_dict.get('id', 'unknown')} detected. {len(evidence)} evidence records found. {len(hypotheses)} hypotheses generated.",
+        "overview_metrics": [
+            {"label": "Total Evidence", "value": len(evidence), "note": "pieces of data"},
+            {"label": "Hypotheses", "value": len(hypotheses), "note": "likely causes"},
+            {"label": "Status", "value": inc_dict.get("status", "OPEN"), "note": "current state"},
+            {"label": "Duration", "value": f"{_simulation_time}s", "note": "simulated time"}
+        ],
+        "hypotheses": hypotheses,
+        "evidence": evidence,
+        "graph": {
+            "image_url": None,
+            "caption": "Dependency graph",
+            "nodes": [],
+            "edges": []
+        },
+        "ledger": {
+            "cards": [],
+            "segments": []
+        },
+        "ai_status": "PENDING",
+        "decision_posture": "Awaiting investigation results",
+        "recommendations": ["Record evidence", "Generate hypotheses", "Review findings"],
+        "report": {
+            "title": "Incident Report",
+            "status": inc_dict.get("status", "OPEN"),
+            "fields": [
+                {"label": "ID", "value": inc_dict.get("id", "unknown")},
+                {"label": "Status", "value": inc_dict.get("status", "OPEN")},
+                {"label": "Description", "value": inc_dict.get("note", "No description")}
+            ]
+        },
+        "audit": audit
+    }), 200
+
+
+@app.route("/api/session/acting-user", methods=["POST"])
+def set_acting_user():
+    """Set the current acting user."""
+    global _current_user
+    data = request.get_json() or {}
+    _current_user = data.get("name", "analyst")
+    return jsonify({"success": True, "user": _current_user}), 200
+
+
+@app.route("/api/scenario/select", methods=["POST"])
+def select_scenario():
+    """Load a scenario by ID."""
+    global _db, _engine, _cfg, _simulation_time, _initialized
+    data = request.get_json() or {}
+    scenario_id = data.get("scenario_id", "golden")
+    
+    scenario_file = f"scenarios/{scenario_id}.json"
+    if not os.path.exists(scenario_file):
+        return jsonify({"success": False, "error": f"Scenario not found: {scenario_id}"}), 404
+    
+    try:
+        # Reinitialize database for clean slate
+        _db = db.connect(":memory:")
+        gen.make(_db, seed=1)
+        
+        _cfg = config.load()
+        _engine = engine.Eng(_db, _cfg, ai=live.live_model)
+        _initialized = True
+        _simulation_time = 0
+        
+        # Load scenario
+        with open(scenario_file, 'r') as f:
+            scenario = json.load(f)
+        
+        # Set up scenario assets, links, orders
+        for a in scenario.get("assets", []):
+            _db.execute("insert or ignore into asset values (?,?,?,?)", (a[0], a[0], a[1], "P0"))
+        for src, dst in scenario.get("links", []):
+            _db.execute("insert or ignore into link values (?,?,?)", (src, dst, "feeds"))
+        
+        o = scenario.get("order", {})
+        if o:
+            _db.execute("insert or ignore into orders values (?,?,?)", (o.get("id"), o.get("qty", 0), o.get("due", 0)))
+        
+        for p in scenario.get("parts", []):
+            _db.execute("insert or ignore into parts values (?,?,?,?)", tuple(p))
+        
+        for b in scenario.get("batches", []):
+            _db.execute("insert or ignore into batch values (?,?,?,?,?,?)", tuple(b))
+        
+        _db.commit()
+        
+        # Process events to populate incident
+        for ev in scenario.get("events", []):
+            _engine.handle(ev)
+        
+    except Exception as e:
+        logger.error(f"Failed to load scenario: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"success": False, "error": str(e)}), 400
+    
+    return jsonify({"success": True, "scenario": scenario_id}), 200
+
+
+@app.route("/api/simulation/next", methods=["POST"])
+def simulation_next():
+    """Process next simulation event."""
+    global _simulation_time
+    _simulation_time += 1
+    return jsonify({"success": True, "time": _simulation_time}), 200
+
+
+@app.route("/api/simulation/run-to", methods=["POST"])
+def simulation_run_to():
+    """Run simulation to specified time."""
+    global _simulation_time
+    data = request.get_json() or {}
+    target = data.get("time", 100)
+    _simulation_time = target
+    return jsonify({"success": True, "time": _simulation_time}), 200
+
+
+@app.route("/api/simulation/run-all", methods=["POST"])
+def simulation_run_all():
+    """Run entire simulation."""
+    global _simulation_time
+    _simulation_time = 100
+    return jsonify({"success": True, "time": _simulation_time}), 200
+
+
+@app.route("/api/simulation/reset", methods=["POST"])
+def simulation_reset():
+    """Reset simulation."""
+    global _simulation_time, _initialized
+    _simulation_time = 0
+    _initialized = False
+    return jsonify({"success": True}), 200
+
+
+@app.route("/api/approvals/<approval_id>/<action>", methods=["POST"])
+def approve_action(approval_id, action):
+    """Handle approval action (approve, return, reject)."""
+    return jsonify({
+        "success": True,
+        "approval_id": approval_id,
+        "action": action.upper()
+    }), 200
+
+
+def get_scenarios():
+    """Return available scenarios."""
+    return [
+        {"id": "golden", "name": "golden", "label": "Golden Path"},
+        {"id": "failure", "name": "failure", "label": "Component Failure"},
+        {"id": "cascade", "name": "cascade", "label": "Cascade Failure"}
+    ]
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=False)

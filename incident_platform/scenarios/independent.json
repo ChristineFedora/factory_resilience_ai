@@ -1,0 +1,90 @@
+{
+ "name": "two independent failures (no shared dependency)",
+ "assets": [
+  [
+   "X-C1",
+   "system"
+  ],
+  [
+   "X-C2",
+   "system"
+  ],
+  [
+   "X-A",
+   "machine"
+  ],
+  [
+   "X-B",
+   "machine"
+  ],
+  [
+   "X-1",
+   "line"
+  ],
+  [
+   "ORD-X",
+   "order"
+  ]
+ ],
+ "links": [
+  [
+   "X-C1",
+   "X-A"
+  ],
+  [
+   "X-C2",
+   "X-B"
+  ],
+  [
+   "X-A",
+   "X-1"
+  ],
+  [
+   "X-B",
+   "X-1"
+  ],
+  [
+   "X-1",
+   "ORD-X"
+  ]
+ ],
+ "order": {
+  "id": "ORD-X",
+  "qty": 200,
+  "due": 4.0
+ },
+ "events": [
+  {
+   "id": "f1",
+   "t": 0,
+   "kind": "plan",
+   "data": {
+    "line": "X-1",
+    "t0": 0,
+    "t1": 4,
+    "rate": 50,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "f2",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "X-A",
+    "name": "temperature",
+    "value": 95
+   }
+  },
+  {
+   "id": "f3",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "X-B",
+    "name": "vibration",
+    "value": 9.1
+   }
+  }
+ ]
+}

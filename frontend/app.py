@@ -1,0 +1,323 @@
+import json
+import os
+from html import escape
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+import pandas as pd
+import streamlit as st
+
+# Load environment variables from .env file
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(__file__), '..', 'incident_platform', '.env'))
+except ImportError:
+    pass
+
+st.set_page_config(page_title="Incident Console", page_icon="◉", layout="wide")
+
+st.markdown("""<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+html,body,.stApp,h1,h2,h3,h4,button,input{font-family:'IBM Plex Sans',sans-serif}
+.block-container{max-width:1240px;padding-top:4rem}
+h3{letter-spacing:-.02em}
+.head{background:#fff;border:1px solid #e3e8ef;border-top:5px solid #1746a2;border-radius:16px;padding:1.6rem 2rem;box-shadow:0 8px 24px rgba(16,35,63,.06)}
+.eye{color:#5b6b82;font-size:.85rem}
+.head .id{font:500 2rem 'IBM Plex Mono',monospace;color:#10233f}
+.sum{font-size:1.1rem;margin:.3rem 0 0;color:#2b3c57}
+.facts{display:flex;flex-wrap:wrap;gap:3rem;margin-top:1.2rem;border-top:1px solid #e3e8ef;padding-top:1rem}
+.facts small{display:block;color:#5b6b82}.facts b{font-size:1.1rem}
+.guard{border-left:4px solid #d99a11;background:#fff7e0;color:#5a4106;padding:.8rem 1rem;margin:1rem 0;border-radius:8px}
+.chip{display:inline-block;padding:.15rem .7rem;border-radius:99px;font-size:.8rem;font-weight:600}
+.green{background:#dcf2e5;color:#155c36}.amber{background:#ffefc2;color:#6b4a00}
+.red{background:#fde0dc;color:#8c2416}.grey{background:#e9edf3;color:#44536b}
+[data-testid="stMetric"]{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:1.2rem}
+[data-testid="stMetricValue"]{color:#1746a2;font-weight:700}
+</style>""", unsafe_allow_html=True)
+
+URL = os.getenv("BACKEND_URL", "").rstrip("/")
+if not URL:
+    try:
+        URL = st.secrets.get("backend_url", "http://localhost:5000").rstrip("/")
+    except:
+        URL = "http://localhost:5000"
+
+TOKEN = os.getenv("BACKEND_TOKEN", "")
+if not TOKEN:
+    try:
+        TOKEN = st.secrets.get("backend_token", "")
+    except:
+        TOKEN = ""
+
+
+def call(path, method="GET", body=None):
+    """Talk to the backend. Returns (data, error)."""
+    if not URL:
+        return None, "BACKEND_URL is not set."
+    head = {"Accept": "application/json", "Content-Type": "application/json"}
+    if TOKEN:
+        head["Authorization"] = f"Bearer {TOKEN}"
+    data = None if body is None else json.dumps(body).encode()
+    try:
+        req = Request(f"{URL}/{path}", data=data, headers=head, method=method)
+        with urlopen(req, timeout=12) as res:
+            return json.loads(res.read().decode() or "{}"), None
+    except (OSError, ValueError) as e:
+        return None, str(e)
+
+
+def get(obj, key, alt=""):
+    """Safe lookup: a missing or null field gives the fallback."""
+    res = obj.get(key) if isinstance(obj, dict) else None
+    return alt if res is None else res
+
+
+def post(path, body=None):
+    """Send an action and remember the result for the next screen."""
+    _, err = call(path, "POST", body)
+    st.session_state.note = err
+    return err is None
+
+
+def chip(text):
+    t = str(text or "Unknown")
+    tones = {"green": ["MET", "APPROVED", "RESOLVED", "CLOSED"],
+             "red": ["MISSED", "PARTIAL", "REJECTED"],
+             "amber": ["PENDING", "PROPOSED", "OPEN", "RETURNED"]}
+    tone = next((c for c, words in tones.items() if t.upper() in words), "grey")
+    return f"<span class='chip {tone}'>{escape(t)}</span>"
+
+
+def html(text):
+    st.markdown(text, unsafe_allow_html=True)
+
+
+def table(rows, empty):
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    else:
+        st.info(empty)
+
+
+def metrics(items):
+    if not items:
+        return
+    for i, m in enumerate(items):
+        if i % 4 == 0:
+            cols = st.columns(4)
+        with cols[i % 4]:
+            st.metric(str(get(m, "label")), str(get(m, "value")))
+            st.caption(str(get(m, "note")))
+
+
+@st.dialog("Confirm action")
+def confirm(text, path):
+    st.write(text)
+    if st.button("Confirm", type="primary", width="stretch"):
+        post(path)
+        st.rerun()
+
+
+data, error = call("api/incident")
+if data is None:
+    st.title("Incident Console")
+    st.error(f"Could not load the incident. {error}")
+    st.caption("Check BACKEND_URL and that the backend is running.")
+    st.button("Try again")
+    st.stop()
+
+inc = get(data, "incident", data)
+me = get(data, "current_user", {})
+name = get(me, "name")
+approvals = get(data, "approvals", [])
+
+if st.session_state.get("note"):
+    st.error(f"The last action failed: {st.session_state.pop('note')}")
+
+
+def switch_user():
+    if not post("api/session/acting-user", {"name": st.session_state.user}):
+        del st.session_state["user"]
+
+
+with st.sidebar:
+    st.header("Incident Console")
+    users = [get(u, "name") for u in get(data, "acting_users", [])]
+    if users:
+        st.selectbox("Acting as", users, key="user", on_change=switch_user,
+                     index=users.index(name) if name in users else None)
+    st.caption(f"{name or 'No user'}, {get(me, 'role', 'no role')}")
+    st.divider()
+
+    st.subheader("Simulation")
+    scens = get(data, "scenarios", [])
+    if scens:
+        pick = st.selectbox("Scenario", scens,
+                            format_func=lambda s: get(s, "label", get(s, "name")))
+        if st.button("Load scenario", width="stretch"):
+            post("api/scenario/select", {"scenario_id": get(pick, "id")})
+            st.rerun()
+    if st.button("Next event", type="primary", width="stretch"):
+        post("api/simulation/next")
+        st.rerun()
+    end = get(get(data, "simulation", {}), "target_time", None)
+    if end is not None and int(end) > 0:
+        t = st.slider("Run to time", 0, int(end), int(end))
+        if st.button("Run to selected time", width="stretch"):
+            post("api/simulation/run-to", {"time": t})
+            st.rerun()
+    if st.button("Run all", width="stretch"):
+        post("api/simulation/run-all")
+        st.rerun()
+    if st.button("Reset simulation", width="stretch"):
+        confirm("Reset the simulation? Current progress will be lost.",
+                "api/simulation/reset")
+
+def show(k):
+    return escape(str(get(inc, k, "-")))
+
+
+raised = get(inc, "escalated", "-")
+if isinstance(raised, bool):
+    raised = "Yes" if raised else "No"
+waiting = [a for a in approvals if get(a, "can_act")]
+summary = get(get(data, "scenario", {}), "hypothesis", "Incident under review")
+
+html(f"""<div class='head'><div class='eye'>Incident</div>
+<div class='id'>{show('id')}</div><p class='sum'>{escape(str(summary))}</p>
+<div class='facts'>
+<div><small>Status</small>{chip(get(inc, 'status'))}</div>
+<div><small>Delivery</small>{chip(get(inc, 'delivery_status'))}</div>
+<div><small>Escalated</small><b>{escape(str(raised))}</b></div>
+<div><small>Reopened</small><b>{show('reopened_count')}</b></div>
+<div><small>Simulated time</small><b>{show('simulated_time')}</b></div>
+<div><small>Awaiting you</small><b>{len(waiting)}</b></div>
+</div></div>""")
+if get(inc, "guardrail_message"):
+    html(f"<div class='guard'><b>Guardrail:</b> {show('guardrail_message')}</div>")
+
+STEPS = ["1. Detect", "2. Investigate", "3. Approve", "4. Report"]
+HELP = ["See what happened and how serious it is.",
+        "Check the evidence behind the likely causes.",
+        "Decide on the proposed actions.",
+        "Review the record and share it."]
+
+
+def go(n):
+    st.session_state.step = STEPS[n]
+
+
+st.write("")
+step = st.segmented_control("Step", STEPS, key="step", default=STEPS[0],
+                            label_visibility="collapsed", width="stretch")
+now = STEPS.index(step) if step else 0
+st.progress((now + 1) / 4, text=HELP[now])
+if waiting and now != 2:
+    st.button(f"Review {len(waiting)} pending decision(s)", type="primary",
+              on_click=go, args=(2,))
+
+if now == 0:
+    st.write(get(data, "overview_description"))
+    metrics(get(data, "overview_metrics", []))
+    st.markdown("### Likely causes")
+    hyps = get(data, "hypotheses", [])
+    for h in hyps:
+        with st.container(border=True):
+            html(f"<b>{escape(str(get(h, 'title')))}</b> {chip(get(h, 'band'))}")
+            st.write(get(h, "description"))
+    if not hyps:
+        st.info("No hypotheses yet.")
+
+elif now == 1:
+    st.markdown("### Dependency map")
+    g = get(data, "graph", {})
+    nodes = get(g, "nodes", [])
+    if get(g, "image_url"):
+        st.image(get(g, "image_url"), caption=get(g, "caption"))
+    elif nodes:
+        q = json.dumps  # quotes text safely for the graph language
+        dot = ["digraph { rankdir=LR; bgcolor=transparent;",
+               'node [shape=box style="rounded,filled" fillcolor=white];']
+        for n in nodes:
+            key = str(get(n, "id", n))
+            dot.append(f"{q(key)} [label={q(str(get(n, 'label', key)))}];")
+        for e in get(g, "edges", []):
+            a = str(get(e, "source", get(e, "from")))
+            b = str(get(e, "target", get(e, "to")))
+            dot.append(f"{q(a)} -> {q(b)};")
+        st.graphviz_chart("\n".join(dot + ["}"]))
+    else:
+        st.info("No dependency graph yet.")
+
+    st.markdown("### Evidence")
+    table(get(data, "evidence", []), "No evidence records yet.")
+    st.markdown("### Impact ledger")
+    led = get(data, "ledger", {})
+    metrics(get(led, "cards", []))
+    segs = get(led, "segments", [])
+    if segs and "segment" in segs[0]:
+        st.bar_chart(pd.DataFrame(segs).set_index("segment"), horizontal=True)
+    else:
+        table(segs, "No ledger segments yet.")
+
+elif now == 2:
+    left, right = st.columns([1, 2], gap="large")
+    with left:
+        st.markdown("### Recommendation")
+        with st.container(border=True):
+            html(chip(get(data, "ai_status")))
+            st.write(get(data, "decision_posture", "Not supplied."))
+            for i, r in enumerate(get(data, "recommendations", []), 1):
+                st.write(f"{i}. {r}")
+    with right:
+        st.markdown("### Actions")
+        for a in approvals:
+            key = str(get(a, "id"))
+            with st.container(border=True):
+                html(f"<b>{escape(str(get(a, 'action')))}</b> {chip(get(a, 'status'))}")
+                st.write(get(a, "detail"))
+                st.caption(f"{key}, version {get(a, 'version', '-')}. "
+                           f"Needs: {get(a, 'required_role', '-')}. "
+                           f"Approved by: {get(a, 'approved_by') or 'no one yet'}.")
+                if get(a, "can_act"):
+                    for col, act in zip(st.columns(3), ["Approve", "Return", "Reject"]):
+                        kind = "primary" if act == "Approve" else "secondary"
+                        if col.button(act, key=f"{key}-{act}", type=kind, width="stretch"):
+                            confirm(f"{act}: {get(a, 'action')} ({key})?",
+                                    f"approvals/{quote(key, safe='')}/{act.lower()}")
+                else:
+                    st.caption(get(a, "blocked_reason"))
+        if not approvals:
+            st.info("No approval actions yet.")
+
+else:
+    rep = get(data, "report", {})
+    fields = get(rep, "fields", [])
+    if fields:
+        st.subheader(get(rep, "title", "Incident report"))
+        html(chip(get(rep, "status")))
+        for f in fields:
+            with st.container(border=True):
+                st.caption(get(f, "label"))
+                st.write(get(f, "value"))
+    else:
+        st.info("The report has not been generated yet.")
+    with st.expander("Audit trail"):
+        log = pd.DataFrame(get(data, "audit", []))
+        if "Type" in log:
+            types = sorted(log["Type"].dropna().astype(str).unique())
+            show = st.multiselect("Event types", types, default=types)
+            log = log[log["Type"].astype(str).isin(show)]
+        if len(log):
+            st.dataframe(log, hide_index=True, width="stretch")
+            st.download_button("Download audit CSV", log.to_csv(index=False),
+                               "incident-audit.csv", "text/csv")
+        else:
+            st.info("No audit events to show.")
+
+st.divider()
+back, _, ahead = st.columns([1, 4, 1])
+if now > 0:
+    back.button("Back", on_click=go, args=(now - 1,), width="stretch")
+if now < 3:
+    ahead.button("Next step", on_click=go, args=(now + 1,), width="stretch")

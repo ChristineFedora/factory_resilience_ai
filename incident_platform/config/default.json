@@ -1,0 +1,18 @@
+{
+ "thresholds": {"vibration": 8.0, "temperature": 85.0, "reject_pct": 0.05},
+ "reject_rate": 0.09,
+ "validation_limit": 0.02,
+ "escalate_after_h": 1.0,
+ "trusted_sources": ["TELEMETRY", "MES", "QMS", "CMMS"],
+ "approvals": {
+  "INSPECT": ["safety"],
+  "REPAIR": ["safety", "maintenance"],
+  "RESTART": ["safety"],
+  "TRIAL_ACCEPT": ["quality"],
+  "SPARE_TRANSFER": ["maintenance"],
+  "ALT_LINE": ["plant_manager"],
+  "CUSTOMER_CHANGE": ["plant_manager"],
+  "CLOSE": ["quality"]
+ },
+ "users": {"sam": "safety", "dee": "safety", "mia": "maintenance", "quinn": "quality", "pat": "plant_manager"}
+}

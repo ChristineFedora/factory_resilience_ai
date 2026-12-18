@@ -1,0 +1,498 @@
+{
+ "name": "golden demo (one scenario among others)",
+ "assets": [
+  [
+   "C-1",
+   "system"
+  ],
+  [
+   "M-17",
+   "machine"
+  ],
+  [
+   "M-18",
+   "machine"
+  ],
+  [
+   "L-07",
+   "line"
+  ],
+  [
+   "A-1",
+   "line"
+  ],
+  [
+   "ORD-1",
+   "order"
+  ]
+ ],
+ "links": [
+  [
+   "C-1",
+   "M-17"
+  ],
+  [
+   "C-1",
+   "M-18"
+  ],
+  [
+   "M-17",
+   "L-07"
+  ],
+  [
+   "M-18",
+   "L-07"
+  ],
+  [
+   "L-07",
+   "ORD-1"
+  ],
+  [
+   "A-1",
+   "ORD-1"
+  ]
+ ],
+ "order": {
+  "id": "ORD-1",
+  "qty": 600,
+  "due": 6.0
+ },
+ "parts": [
+  [
+   "PART-X",
+   "P0",
+   0,
+   0
+  ],
+  [
+   "PART-X",
+   "P9",
+   3,
+   4
+  ]
+ ],
+ "batches": [
+  [
+   "B-17",
+   "L-07",
+   140,
+   "OPENING",
+   "UNCHECKED",
+   null
+  ]
+ ],
+ "events": [
+  {
+   "id": "e1",
+   "t": 0,
+   "kind": "plan",
+   "data": {
+    "line": "L-07",
+    "t0": 0,
+    "t1": 6,
+    "rate": 70,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "e2",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "M-17",
+    "name": "vibration",
+    "value": 9.8
+   }
+  },
+  {
+   "id": "e3",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "M-18",
+    "name": "temperature",
+    "value": 91
+   }
+  },
+  {
+   "id": "e4",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "L-07",
+    "name": "reject_pct",
+    "value": 0.09
+   }
+  },
+  {
+   "id": "e5",
+   "t": 0,
+   "kind": "evidence",
+   "data": {
+    "label": "MISSING",
+    "text": "latest M-17 inspection unavailable",
+    "asset": "M-17",
+    "source": "CMMS"
+   }
+  },
+  {
+   "id": "e6",
+   "t": 0.5,
+   "kind": "hold",
+   "data": {
+    "batch": "B-17",
+    "owner": "quality"
+   }
+  },
+  {
+   "id": "e7",
+   "t": 0.75,
+   "kind": "propose",
+   "data": {
+    "action": "A-SPARE",
+    "type": "SPARE_TRANSFER"
+   }
+  },
+  {
+   "id": "e8",
+   "t": 1.0,
+   "kind": "propose",
+   "data": {
+    "action": "A-P1",
+    "type": "REPAIR",
+    "note": "replace M-17 part"
+   }
+  },
+  {
+   "id": "e9",
+   "t": 1.0,
+   "kind": "decide",
+   "data": {
+    "action": "A-SPARE",
+    "user": "mia",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e10",
+   "t": 1.0,
+   "kind": "propose",
+   "data": {
+    "action": "A-ALT",
+    "type": "ALT_LINE"
+   }
+  },
+  {
+   "id": "e11",
+   "t": 1.0,
+   "kind": "decide",
+   "data": {
+    "action": "A-ALT",
+    "user": "pat",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e12",
+   "t": 1.0,
+   "kind": "plan",
+   "data": {
+    "line": "A-1",
+    "t0": 1.5,
+    "t1": 6,
+    "rate": 30,
+    "kind": "RUN",
+    "needs": "A-ALT"
+   }
+  },
+  {
+   "id": "e13",
+   "t": 1.5,
+   "kind": "evidence",
+   "data": {
+    "label": "SUSPECTED",
+    "text": "engineer reports possible shared cooling fault",
+    "asset": "C-1",
+    "source": "engineer",
+    "who": "eng1"
+   }
+  },
+  {
+   "id": "e14",
+   "t": 2.0,
+   "kind": "decide",
+   "data": {
+    "action": "A-P1",
+    "user": "sam",
+    "decision": "RETURN",
+    "reason": "pending inspection"
+   }
+  },
+  {
+   "id": "e15",
+   "t": 2.25,
+   "kind": "propose",
+   "data": {
+    "action": "A-INSP",
+    "type": "INSPECT"
+   }
+  },
+  {
+   "id": "e16",
+   "t": 2.25,
+   "kind": "decide",
+   "data": {
+    "action": "A-INSP",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e17",
+   "t": 3.0,
+   "kind": "evidence",
+   "data": {
+    "label": "CONFIRMED",
+    "text": "coolant flow fault confirmed on C-1",
+    "asset": "C-1",
+    "source": "inspection",
+    "who": "insp2",
+    "verified_by": "insp2"
+   }
+  },
+  {
+   "id": "e18",
+   "t": 3.0,
+   "kind": "propose",
+   "data": {
+    "action": "A-P2",
+    "type": "REPAIR",
+    "note": "repair cooling"
+   }
+  },
+  {
+   "id": "e19",
+   "t": 3.5,
+   "kind": "decide",
+   "data": {
+    "action": "A-P2",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e20",
+   "t": 3.5,
+   "kind": "decide",
+   "data": {
+    "action": "A-P2",
+    "user": "mia",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e21",
+   "t": 3.5,
+   "kind": "propose",
+   "data": {
+    "action": "A-CUST",
+    "type": "CUSTOMER_CHANGE"
+   }
+  },
+  {
+   "id": "e22",
+   "t": 3.5,
+   "kind": "decide",
+   "data": {
+    "action": "A-CUST",
+    "user": "pat",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e23",
+   "t": 3.5,
+   "kind": "plan_end",
+   "data": {
+    "line": "L-07",
+    "at": 3.5
+   }
+  },
+  {
+   "id": "e24",
+   "t": 5.0,
+   "kind": "work_done",
+   "data": {
+    "action": "A-SPARE"
+   }
+  },
+  {
+   "id": "e25",
+   "t": 5.5,
+   "kind": "work_done",
+   "data": {
+    "action": "A-P2"
+   }
+  },
+  {
+   "id": "e26",
+   "t": 5.5,
+   "kind": "propose",
+   "data": {
+    "action": "A-R1",
+    "type": "RESTART"
+   }
+  },
+  {
+   "id": "e27",
+   "t": 5.5,
+   "kind": "decide",
+   "data": {
+    "action": "A-R1",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e28",
+   "t": 6.0,
+   "kind": "output",
+   "data": {
+    "line": "L-07",
+    "t0": 0,
+    "t1": 3.5,
+    "out": 245,
+    "rej": 22,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "e29",
+   "t": 6.0,
+   "kind": "output",
+   "data": {
+    "line": "A-1",
+    "t0": 1.5,
+    "t1": 6,
+    "out": 135,
+    "rej": 12,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "e30",
+   "t": 6.0,
+   "kind": "output",
+   "data": {
+    "line": "L-07",
+    "t0": 5.5,
+    "t1": 6,
+    "out": 35,
+    "rej": 2,
+    "kind": "TRIAL"
+   }
+  },
+  {
+   "id": "e31",
+   "t": 6.0,
+   "kind": "validation",
+   "data": {
+    "batch": "T1",
+    "pct": 0.06
+   }
+  },
+  {
+   "id": "e32",
+   "t": 6.0,
+   "kind": "deadline",
+   "data": {
+    "order": "ORD-1"
+   }
+  },
+  {
+   "id": "e33",
+   "t": 6.25,
+   "kind": "propose",
+   "data": {
+    "action": "A-P3",
+    "type": "REPAIR",
+    "note": "replace M-17 part"
+   }
+  },
+  {
+   "id": "e34",
+   "t": 6.25,
+   "kind": "decide",
+   "data": {
+    "action": "A-P3",
+    "user": "dee",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e35",
+   "t": 6.25,
+   "kind": "decide",
+   "data": {
+    "action": "A-P3",
+    "user": "mia",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e36",
+   "t": 7.25,
+   "kind": "work_done",
+   "data": {
+    "action": "A-P3"
+   }
+  },
+  {
+   "id": "e37",
+   "t": 7.25,
+   "kind": "propose",
+   "data": {
+    "action": "A-R2",
+    "type": "RESTART"
+   }
+  },
+  {
+   "id": "e38",
+   "t": 7.25,
+   "kind": "decide",
+   "data": {
+    "action": "A-R2",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "e39",
+   "t": 7.75,
+   "kind": "validation",
+   "data": {
+    "batch": "T2",
+    "pct": 0.015
+   }
+  },
+  {
+   "id": "e40",
+   "t": 8.0,
+   "kind": "propose",
+   "data": {
+    "action": "A-C",
+    "type": "CLOSE"
+   }
+  },
+  {
+   "id": "e41",
+   "t": 8.0,
+   "kind": "decide",
+   "data": {
+    "action": "A-C",
+    "user": "quinn",
+    "decision": "APPROVE"
+   }
+  }
+ ]
+}
