@@ -65,7 +65,10 @@ def get_incident():
     """
     init()
     
-    inc = _engine.last()
+    # Try to get the current open incident, fall back to last if none open
+    inc = _engine.cur()
+    if inc is None:
+        inc = _engine.last()
     
     if inc is None:
         return jsonify({

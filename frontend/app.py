@@ -53,7 +53,7 @@ if not TOKEN:
 def call(path, method="GET", body=None):
     """Talk to the backend. Returns (data, error)."""
     if not URL:
-        return None, "BACKEND_URL is not set."
+        return None, "BACKEND_URL is not set. Set environment variable: $env:BACKEND_URL='http://localhost:5000'"
     head = {"Accept": "application/json", "Content-Type": "application/json"}
     if TOKEN:
         head["Authorization"] = f"Bearer {TOKEN}"
@@ -63,7 +63,16 @@ def call(path, method="GET", body=None):
         with urlopen(req, timeout=12) as res:
             return json.loads(res.read().decode() or "{}"), None
     except (OSError, ValueError) as e:
-        return None, str(e)
+        error_str = str(e)
+        # Provide more helpful error messages
+        if "Cannot assign requested address" in error_str or "99" in error_str:
+            return None, f"Backend unreachable at {URL}. Is it running? Try: python api_server.py"
+        elif "Connection refused" in error_str:
+            return None, f"Backend refused connection at {URL}:5000. Start it with: python api_server.py"
+        elif "No address" in error_str or "Name or service not known" in error_str:
+            return None, f"Cannot resolve {URL}. Check BACKEND_URL setting."
+        else:
+            return None, f"Backend error: {error_str}"
 
 
 def get(obj, key, alt=""):
@@ -121,9 +130,42 @@ def confirm(text, path):
 data, error = call("api/incident")
 if data is None:
     st.title("Incident Console")
-    st.error(f"Could not load the incident. {error}")
-    st.caption("Check BACKEND_URL and that the backend is running.")
-    st.button("Try again")
+    st.error(f"Could not load the incident.\n\n{error}")
+    
+    # Show help for common issues
+    with st.expander("Show troubleshooting steps"):
+        st.markdown("""
+### Common Fixes:
+
+**1. Backend not running?**
+```
+cd incident_platform
+python api_server.py
+```
+
+**2. BACKEND_URL not set?**
+```powershell
+$env:BACKEND_URL="http://localhost:5000"
+cd frontend
+python -m streamlit run app.py
+```
+
+**3. Use the startup script (easiest):**
+```
+double-click start_all.bat
+```
+
+**4. Port 5000 in use?**
+```powershell
+netstat -ano | findstr :5000
+taskkill /PID <pid> /F
+```
+
+For more help, see: `TROUBLESHOOTING_GUIDE.md`
+        """)
+    
+    if st.button("Retry connection"):
+        st.rerun()
     st.stop()
 
 inc = get(data, "incident", data)
