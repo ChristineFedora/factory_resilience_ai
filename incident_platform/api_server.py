@@ -154,6 +154,65 @@ def get_incident():
     inc_id = inc_dict.get("id", "unknown")
     evidence_score_data = score.calculate_evidence_score(_db, inc_id, _cfg)
     
+    # Get current user's role
+    current_user = _current_user or "analyst"
+    current_role = _cfg.get("users", {}).get(current_user, "analyst")
+    
+    # Build acting_users from config
+    acting_users = []
+    for user, role in _cfg.get("users", {}).items():
+        acting_users.append({"name": user, "role": role})
+    
+    # Get approval actions from database
+    approvals = []
+    try:
+        inc_id = inc_dict.get("id")
+        rows = _db.execute(
+            "SELECT id, kind, status, ver, note FROM action WHERE inc=? ORDER BY rowid DESC",
+            (inc_id,)
+        ).fetchall()
+        
+        for row in rows:
+            action_id, kind, status, ver, note = row[0], row[1], row[2], row[3], row[4]
+            
+            # Get required roles for this action type
+            required_roles = _cfg.get("approvals", {}).get(kind, [])
+            
+            # Check if current user can approve this action
+            can_act = current_role in required_roles and status == "AWAITING_APPROVAL"
+            
+            # Get approval details
+            approval_rows = _db.execute(
+                "SELECT role, who, decision FROM approval WHERE action=? AND ver=? AND valid=1",
+                (action_id, ver)
+            ).fetchall()
+            
+            approved_by = None
+            if approval_rows:
+                approved_by = ", ".join([r[1] for r in approval_rows if r[2] == "APPROVE"])
+            
+            blocked_reason = None
+            if not can_act:
+                if status != "AWAITING_APPROVAL":
+                    blocked_reason = f"Action is {status.lower()}"
+                else:
+                    blocked_reason = f"Requires {', '.join(required_roles)} role"
+            
+            approvals.append({
+                "id": action_id,
+                "action": kind,
+                "detail": note or f"{kind} action for incident",
+                "status": status,
+                "version": ver,
+                "required_role": ", ".join(required_roles) if required_roles else "none",
+                "approved_by": approved_by,
+                "can_act": can_act,
+                "blocked_reason": blocked_reason
+            })
+    except Exception as e:
+        logger.error(f"Error fetching approvals: {type(e).__name__}: {e}")
+        approvals = []
+    
     # Build comprehensive response
     return jsonify({
         "incident": {
@@ -166,15 +225,11 @@ def get_incident():
             "guardrail_message": None
         },
         "current_user": {
-            "name": _current_user or "analyst",
-            "role": "analyst"
+            "name": current_user,
+            "role": current_role
         },
-        "acting_users": [
-            {"name": "analyst", "role": "analyst"},
-            {"name": "engineer", "role": "engineer"},
-            {"name": "manager", "role": "manager"}
-        ],
-        "approvals": [],
+        "acting_users": acting_users,
+        "approvals": approvals,
         "scenarios": get_scenarios(),
         "simulation": {
             "target_time": 100
