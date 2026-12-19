@@ -11,7 +11,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 import logging
 
-from ipf import config, db, engine, live, gen, flow
+from ipf import config, db, engine, live, gen, flow, score
 
 # Initialize Flask
 app = Flask(__name__)
@@ -65,10 +65,8 @@ def get_incident():
     """
     init()
     
-    # Try to get the current open incident, fall back to last if none open
+    # Try to get the current open incident, don't fall back to closed incidents
     inc = _engine.cur()
-    if inc is None:
-        inc = _engine.last()
     
     if inc is None:
         return jsonify({
@@ -110,18 +108,21 @@ def get_incident():
     try:
         inc_id = inc_dict.get("id")
         
-        # Only get CURRENT status ones
+        # Only get CURRENT status ones - include calc, flag, and band
         rows = _db.execute(
-            "SELECT id, name, band FROM hyp WHERE inc=? AND status='CURRENT' ORDER BY rowid DESC",
+            "SELECT id, name, band, calc, flag FROM hyp WHERE inc=? AND status='CURRENT' ORDER BY rowid DESC",
             (inc_id,)
         ).fetchall()
         
         for i, row in enumerate(rows):
+            hyp_id, name, ai_band, calc_band, flag = row[0], row[1], row[2], row[3], row[4]
             hypotheses.append({
-                "id": row[0],
-                "title": row[1],
-                "band": row[2],
-                "description": f"Hypothesis {i+1}"
+                "id": hyp_id,
+                "title": name,
+                "band": ai_band,
+                "calc": calc_band,
+                "flag": bool(flag),
+                "description": f"Hypothesis {i+1} (AI: {ai_band}, Calc: {calc_band})" + (" [FLAGGED]" if flag else "")
             })
     except Exception as e:
         logger.error(f"Error fetching hypotheses: {type(e).__name__}: {e}")
@@ -148,6 +149,10 @@ def get_incident():
     except Exception as e:
         logger.error(f"Error fetching audit: {type(e).__name__}: {e}")
         audit = []
+    
+    # Compute evidence score using Python scoring algorithm
+    inc_id = inc_dict.get("id", "unknown")
+    evidence_score_data = score.calculate_evidence_score(_db, inc_id, _cfg)
     
     # Build comprehensive response
     return jsonify({
@@ -205,9 +210,13 @@ def get_incident():
             "fields": [
                 {"label": "ID", "value": inc_dict.get("id", "unknown")},
                 {"label": "Status", "value": inc_dict.get("status", "OPEN")},
-                {"label": "Description", "value": inc_dict.get("note", "No description")}
+                {"label": "Description", "value": inc_dict.get("note", "No description")},
+                {"label": "Evidence Score", "value": f"{evidence_score_data['score']}/100 ({evidence_score_data['rating']})"},
+                {"label": "Confirmed Evidence", "value": evidence_score_data['breakdown']['confirmed_count']},
+                {"label": "Suspected Evidence", "value": evidence_score_data['breakdown']['suspected_count']}
             ]
         },
+        "evidence_score": evidence_score_data,
         "audit": audit
     }), 200
 

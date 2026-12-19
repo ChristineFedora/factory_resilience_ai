@@ -1,5 +1,5 @@
 import sqlite3
-from . import audit, check, evid, gate, graph, ledger, mock, track, valid
+from . import audit, check, evid, gate, graph, ledger, mock, score, track, valid
 
 # Allowed incident status changes (guards are in the handlers below)
 LEGAL = {
@@ -223,16 +223,28 @@ class Eng:
             resp, why = None, f"ai error: {type(e).__name__}"
         self.db.execute("update hyp set status='SUPERSEDED' where inc=?", (inc,))
         ver = (self.db.execute("select max(ver) m from hyp where inc=?", (inc,)).fetchone()["m"] or 0) + 1
+        
+        # Compute Python-derived confidence band for this incident
+        calc_band = score.calculate_hypothesis_confidence(self.db, inc, self.cfg)
+        
         if resp is None:
             # fallback: still useful without the AI (graph facts only), clearly marked
             audit.log(self.db, inc, t, "system", "ai_fallback", {"why": why})
             names = [(f"possible shared dependency {d} (rule-based, AI unavailable)", "Low") for d in ctx["common"]] or \
                     [(f"independent failure of {a} (rule-based, AI unavailable)", "Low") for a in abn]
             for n, b in names:
-                self.db.execute("insert into hyp(inc,name,band,status,ver) values (?,?,?,?,?)", (inc, n, b, "CURRENT", ver))
+                self.db.execute("insert into hyp(inc,name,band,calc,status,ver) values (?,?,?,?,?,?)", (inc, n, b, calc_band, "CURRENT", ver))
             return
+        
+        # For each AI-generated hypothesis, compute calc band and flag if needed
         for h in resp.hyps:
-            self.db.execute("insert into hyp(inc,name,band,status,ver) values (?,?,?,?,?)", (inc, h.name, h.band, "CURRENT", ver))
+            flag = 1 if score.should_flag_hypothesis(h.band, calc_band) else 0
+            self.db.execute("insert into hyp(inc,name,band,calc,status,ver,flag) values (?,?,?,?,?,?,?)", 
+                           (inc, h.name, h.band, calc_band, "CURRENT", ver, flag))
+            if flag:
+                audit.log(self.db, inc, t, "system", "band_flag", 
+                         {"hypothesis": h.name, "ai_band": h.band, "calc_band": calc_band})
+        
         audit.log(self.db, inc, t, "ai", "investigated", {"top": [h.name for h in resp.hyps][:2], "gaps": resp.gaps,
                                                           "recs": [r.action for r in resp.recs]})
 

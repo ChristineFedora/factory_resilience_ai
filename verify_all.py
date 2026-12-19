@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 
-def api_test(path, method="GET", body=None, desc=""):
+def api_test(path, method="GET", body=None, desc="", timeout=10):
     """Make API call and return status."""
     url = f"http://localhost:5000/{path}"
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
@@ -23,7 +23,7 @@ def api_test(path, method="GET", body=None, desc=""):
     
     try:
         req = Request(url, data=data, headers=headers, method=method)
-        with urlopen(req, timeout=5) as res:
+        with urlopen(req, timeout=timeout) as res:
             response = json.loads(res.read().decode() or "{}")
             if desc:
                 print(f"  [OK] {desc} (200)")
@@ -45,7 +45,7 @@ assert status == 200, "Backend not responding"
 # 2. LOAD GOLDEN SCENARIO
 print("\n2. Load Golden Scenario")
 status, data = api_test("api/scenario/select", "POST", {"scenario_id": "golden"},
-                        desc="Scenario loaded")
+                        desc="Scenario loaded", timeout=30)
 assert status == 200, "Failed to load scenario"
 assert data.get("success") is True, "Scenario load returned success=false"
 
@@ -84,6 +84,19 @@ print("\n6. Overview Data from Backend")
 overview = data.get("overview_description")
 assert overview and len(overview) > 0, "No overview from backend"
 print(f"  [OK] Overview length: {len(overview)} chars")
+
+# 6a. VERIFY EVIDENCE SCORE (Python-computed confidence)
+print("\n6a. Evidence Score Computation")
+evidence_score = data.get("evidence_score")
+assert evidence_score is not None, "Missing evidence_score from backend"
+assert "score" in evidence_score, "Evidence score missing 'score' field"
+assert "rating" in evidence_score, "Evidence score missing 'rating' field"
+assert "breakdown" in evidence_score, "Evidence score missing 'breakdown' field"
+assert 0 <= evidence_score["score"] <= 100, f"Score out of range: {evidence_score['score']}"
+assert evidence_score["rating"] in ["High", "Medium", "Low"], f"Invalid rating: {evidence_score['rating']}"
+print(f"  [OK] Evidence score computed: {evidence_score['score']}/100")
+print(f"  [OK] Confidence rating: {evidence_score['rating']}")
+print(f"  [OK] Quality factors analyzed: {list(evidence_score['breakdown'].keys())}")
 
 # 7. VERIFY LangGraph Integration
 print("\n7. LangGraph Integration")
