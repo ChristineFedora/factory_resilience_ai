@@ -1,0 +1,279 @@
+{
+ "name": "component failure (single machine issue)",
+ "assets": [
+  [
+   "CTRL-A",
+   "system"
+  ],
+  [
+   "M-25",
+   "machine"
+  ],
+  [
+   "M-26",
+   "machine"
+  ],
+  [
+   "L-10",
+   "line"
+  ],
+  [
+   "ORD-2",
+   "order"
+  ]
+ ],
+ "links": [
+  [
+   "CTRL-A",
+   "M-25"
+  ],
+  [
+   "M-25",
+   "L-10"
+  ],
+  [
+   "M-26",
+   "L-10"
+  ],
+  [
+   "L-10",
+   "ORD-2"
+  ]
+ ],
+ "order": {
+  "id": "ORD-2",
+  "qty": 400,
+  "due": 5.0
+ },
+ "parts": [
+  [
+   "PART-Y",
+   "P0",
+   0,
+   0
+  ],
+  [
+   "PART-Y",
+   "P5",
+   2,
+   3
+  ]
+ ],
+ "batches": [
+  [
+   "B-25",
+   "L-10",
+   100,
+   "OPENING",
+   "UNCHECKED",
+   null
+  ]
+ ],
+ "events": [
+  {
+   "id": "f1",
+   "t": 0,
+   "kind": "plan",
+   "data": {
+    "line": "L-10",
+    "t0": 0,
+    "t1": 5,
+    "rate": 80,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "f2",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "M-25",
+    "name": "temperature",
+    "value": 95
+   }
+  },
+  {
+   "id": "f3",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "M-26",
+    "name": "vibration",
+    "value": 5.2
+   }
+  },
+  {
+   "id": "f4",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "L-10",
+    "name": "reject_pct",
+    "value": 0.05
+   }
+  },
+  {
+   "id": "f5",
+   "t": 0.5,
+   "kind": "evidence",
+   "data": {
+    "label": "SUSPECTED",
+    "text": "M-25 temperature rising above normal",
+    "asset": "M-25",
+    "source": "operator"
+   }
+  },
+  {
+   "id": "f6",
+   "t": 0.75,
+   "kind": "hold",
+   "data": {
+    "batch": "B-25",
+    "owner": "operations"
+   }
+  },
+  {
+   "id": "f7",
+   "t": 1.0,
+   "kind": "propose",
+   "data": {
+    "action": "F-CHECK",
+    "type": "INSPECT"
+   }
+  },
+  {
+   "id": "f8",
+   "t": 1.0,
+   "kind": "decide",
+   "data": {
+    "action": "F-CHECK",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "f9",
+   "t": 1.5,
+   "kind": "evidence",
+   "data": {
+    "label": "CONFIRMED",
+    "text": "M-25 bearing wear detected",
+    "asset": "M-25",
+    "source": "inspection",
+    "verified_by": "insp1"
+   }
+  },
+  {
+   "id": "f10",
+   "t": 1.5,
+   "kind": "propose",
+   "data": {
+    "action": "F-REP1",
+    "type": "REPAIR",
+    "note": "replace bearing"
+   }
+  },
+  {
+   "id": "f11",
+   "t": 1.5,
+   "kind": "decide",
+   "data": {
+    "action": "F-REP1",
+    "user": "mia",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "f12",
+   "t": 1.5,
+   "kind": "decide",
+   "data": {
+    "action": "F-REP1",
+    "user": "pat",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "f13",
+   "t": 2.5,
+   "kind": "work_done",
+   "data": {
+    "action": "F-REP1"
+   }
+  },
+  {
+   "id": "f14",
+   "t": 2.75,
+   "kind": "propose",
+   "data": {
+    "action": "F-REST",
+    "type": "RESTART"
+   }
+  },
+  {
+   "id": "f15",
+   "t": 2.75,
+   "kind": "decide",
+   "data": {
+    "action": "F-REST",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "f16",
+   "t": 3.0,
+   "kind": "plan",
+   "data": {
+    "line": "L-10",
+    "t0": 3.0,
+    "t1": 5,
+    "rate": 80,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "f17",
+   "t": 5.0,
+   "kind": "output",
+   "data": {
+    "line": "L-10",
+    "t0": 0,
+    "t1": 0.75,
+    "out": 60,
+    "rej": 3,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "f18",
+   "t": 5.0,
+   "kind": "output",
+   "data": {
+    "line": "L-10",
+    "t0": 3.0,
+    "t1": 5,
+    "out": 160,
+    "rej": 8,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "f19",
+   "t": 5.0,
+   "kind": "validation",
+   "data": {
+    "batch": "F1",
+    "pct": 0.03
+   }
+  },
+  {
+   "id": "f20",
+   "t": 5.0,
+   "kind": "deadline",
+   "data": {
+    "order": "ORD-2"
+   }
+  }
+ ]
+}

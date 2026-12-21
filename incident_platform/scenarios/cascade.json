@@ -1,0 +1,418 @@
+{
+ "name": "cascade failure (dependent systems)",
+ "assets": [
+  [
+   "CTRL-B",
+   "system"
+  ],
+  [
+   "PUMP-1",
+   "machine"
+  ],
+  [
+   "M-30",
+   "machine"
+  ],
+  [
+   "M-31",
+   "machine"
+  ],
+  [
+   "M-32",
+   "machine"
+  ],
+  [
+   "L-15",
+   "line"
+  ],
+  [
+   "L-16",
+   "line"
+  ],
+  [
+   "ORD-3",
+   "order"
+  ]
+ ],
+ "links": [
+  [
+   "CTRL-B",
+   "PUMP-1"
+  ],
+  [
+   "PUMP-1",
+   "M-30"
+  ],
+  [
+   "PUMP-1",
+   "M-31"
+  ],
+  [
+   "M-30",
+   "L-15"
+  ],
+  [
+   "M-31",
+   "L-16"
+  ],
+  [
+   "M-32",
+   "L-15"
+  ],
+  [
+   "L-15",
+   "ORD-3"
+  ],
+  [
+   "L-16",
+   "ORD-3"
+  ]
+ ],
+ "order": {
+  "id": "ORD-3",
+  "qty": 800,
+  "due": 7.0
+ },
+ "parts": [
+  [
+   "PART-Z",
+   "P0",
+   0,
+   0
+  ],
+  [
+   "PART-Z",
+   "P7",
+   4,
+   5
+  ]
+ ],
+ "batches": [
+  [
+   "B-30",
+   "L-15",
+   150,
+   "OPENING",
+   "UNCHECKED",
+   null
+  ],
+  [
+   "B-31",
+   "L-16",
+   150,
+   "OPENING",
+   "UNCHECKED",
+   null
+  ]
+ ],
+ "events": [
+  {
+   "id": "c1",
+   "t": 0,
+   "kind": "plan",
+   "data": {
+    "line": "L-15",
+    "t0": 0,
+    "t1": 7,
+    "rate": 60,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c2",
+   "t": 0,
+   "kind": "plan",
+   "data": {
+    "line": "L-16",
+    "t0": 0,
+    "t1": 7,
+    "rate": 60,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c3",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "PUMP-1",
+    "name": "pressure",
+    "value": 8.5
+   }
+  },
+  {
+   "id": "c4",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "M-30",
+    "name": "vibration",
+    "value": 6.1
+   }
+  },
+  {
+   "id": "c5",
+   "t": 0,
+   "kind": "reading",
+   "data": {
+    "asset": "M-31",
+    "name": "vibration",
+    "value": 6.0
+   }
+  },
+  {
+   "id": "c6",
+   "t": 0.5,
+   "kind": "evidence",
+   "data": {
+    "label": "SUSPECTED",
+    "text": "PUMP-1 pressure dropping",
+    "asset": "PUMP-1",
+    "source": "sensor"
+   }
+  },
+  {
+   "id": "c7",
+   "t": 1.0,
+   "kind": "hold",
+   "data": {
+    "batch": "B-30",
+    "owner": "operations"
+   }
+  },
+  {
+   "id": "c8",
+   "t": 1.0,
+   "kind": "hold",
+   "data": {
+    "batch": "B-31",
+    "owner": "operations"
+   }
+  },
+  {
+   "id": "c9",
+   "t": 1.0,
+   "kind": "evidence",
+   "data": {
+    "label": "SUSPECTED",
+    "text": "M-30 vibration increasing",
+    "asset": "M-30",
+    "source": "sensor"
+   }
+  },
+  {
+   "id": "c10",
+   "t": 1.0,
+   "kind": "evidence",
+   "data": {
+    "label": "SUSPECTED",
+    "text": "M-31 vibration increasing",
+    "asset": "M-31",
+    "source": "sensor"
+   }
+  },
+  {
+   "id": "c11",
+   "t": 1.5,
+   "kind": "propose",
+   "data": {
+    "action": "C-PUMP",
+    "type": "INSPECT"
+   }
+  },
+  {
+   "id": "c12",
+   "t": 1.5,
+   "kind": "decide",
+   "data": {
+    "action": "C-PUMP",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "c13",
+   "t": 2.0,
+   "kind": "evidence",
+   "data": {
+    "label": "CONFIRMED",
+    "text": "PUMP-1 seal failure confirmed",
+    "asset": "PUMP-1",
+    "source": "inspection",
+    "verified_by": "insp3"
+   }
+  },
+  {
+   "id": "c14",
+   "t": 2.0,
+   "kind": "evidence",
+   "data": {
+    "label": "CONFIRMED",
+    "text": "Low pressure affecting M-30",
+    "asset": "M-30",
+    "source": "analysis"
+   }
+  },
+  {
+   "id": "c15",
+   "t": 2.0,
+   "kind": "evidence",
+   "data": {
+    "label": "CONFIRMED",
+    "text": "Low pressure affecting M-31",
+    "asset": "M-31",
+    "source": "analysis"
+   }
+  },
+  {
+   "id": "c16",
+   "t": 2.0,
+   "kind": "propose",
+   "data": {
+    "action": "C-REP",
+    "type": "REPAIR",
+    "note": "replace PUMP-1 seal"
+   }
+  },
+  {
+   "id": "c17",
+   "t": 2.0,
+   "kind": "decide",
+   "data": {
+    "action": "C-REP",
+    "user": "mia",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "c18",
+   "t": 2.0,
+   "kind": "decide",
+   "data": {
+    "action": "C-REP",
+    "user": "dee",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "c19",
+   "t": 3.0,
+   "kind": "work_done",
+   "data": {
+    "action": "C-REP"
+   }
+  },
+  {
+   "id": "c20",
+   "t": 3.0,
+   "kind": "propose",
+   "data": {
+    "action": "C-TEST",
+    "type": "RESTART"
+   }
+  },
+  {
+   "id": "c21",
+   "t": 3.0,
+   "kind": "decide",
+   "data": {
+    "action": "C-TEST",
+    "user": "sam",
+    "decision": "APPROVE"
+   }
+  },
+  {
+   "id": "c22",
+   "t": 3.5,
+   "kind": "plan",
+   "data": {
+    "line": "L-15",
+    "t0": 3.5,
+    "t1": 7,
+    "rate": 60,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c23",
+   "t": 3.5,
+   "kind": "plan",
+   "data": {
+    "line": "L-16",
+    "t0": 3.5,
+    "t1": 7,
+    "rate": 60,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c24",
+   "t": 7.0,
+   "kind": "output",
+   "data": {
+    "line": "L-15",
+    "t0": 0,
+    "t1": 1,
+    "out": 60,
+    "rej": 3,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c25",
+   "t": 7.0,
+   "kind": "output",
+   "data": {
+    "line": "L-16",
+    "t0": 0,
+    "t1": 1,
+    "out": 60,
+    "rej": 3,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c26",
+   "t": 7.0,
+   "kind": "output",
+   "data": {
+    "line": "L-15",
+    "t0": 3.5,
+    "t1": 7,
+    "out": 210,
+    "rej": 10,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c27",
+   "t": 7.0,
+   "kind": "output",
+   "data": {
+    "line": "L-16",
+    "t0": 3.5,
+    "t1": 7,
+    "out": 210,
+    "rej": 10,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c28",
+   "t": 7.0,
+   "kind": "validation",
+   "data": {
+    "batch": "C1",
+    "pct": 0.02
+   }
+  },
+  {
+   "id": "c29",
+   "t": 7.0,
+   "kind": "deadline",
+   "data": {
+    "order": "ORD-3"
+   }
+  }
+ ]
+}

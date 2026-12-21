@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from html import escape
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -124,6 +125,16 @@ def confirm(text, path):
     st.write(text)
     if st.button("Confirm", type="primary", width="stretch"):
         post(path)
+        # Clear session state if resetting simulation
+        if "simulation/reset" in path:
+            st.session_state.position_selected = False
+            st.session_state.position = None
+            if "completed_roles" in st.session_state:
+                del st.session_state.completed_roles
+            # Force complete state refresh
+            st.session_state.reset_timestamp = time.time()
+            # Clear all cached data to force fresh fetch
+            st.cache_data.clear()
         st.rerun()
 
 
@@ -204,16 +215,66 @@ def switch_position():
             break
 
 
+def get_completed_roles(approvals):
+    """Get roles that have completed all their required approvals."""
+    # Group approvals by required role
+    roles_by_action = {}
+    for approval in approvals:
+        required_role = get(approval, "required_role", "").strip()
+        if required_role and required_role != "none":
+            # Handle comma-separated roles
+            for role in required_role.split(","):
+                role = role.strip()
+                if role not in roles_by_action:
+                    roles_by_action[role] = []
+                roles_by_action[role].append(approval)
+    
+    # Find roles where ALL their actions are APPROVED or REJECTED
+    completed_roles = []
+    for role, actions in roles_by_action.items():
+        all_complete = all(
+            get(a, "status") in ["APPROVED", "REJECTED", "CLOSED"]
+            for a in actions
+        )
+        if all_complete and actions:  # Only mark as complete if there were actions
+            completed_roles.append(role)
+    
+    return completed_roles
+
+
 with st.sidebar:
     st.header("Incident Console")
     acting_users = get(data, "acting_users", [])
+    approvals = get(data, "approvals", [])
+    completed_roles = get_completed_roles(approvals)
     
     if acting_users:
         positions = [get(u, "role") for u in acting_users]
         current_role = get(me, "role", "")
         
+        # Create position labels showing which are completed
+        position_labels = []
+        disabled_positions = []
+        for pos in positions:
+            if pos in completed_roles:
+                position_labels.append(f"{pos} [Complete]")
+                disabled_positions.append(pos)
+            else:
+                position_labels.append(pos)
+        
+        # Show info about completed roles
+        if completed_roles:
+            st.info(f"[OK] Completed: {', '.join(completed_roles)}")
+        
+        # Disable selectbox if current position is completed
+        # (Note: Streamlit doesn't support per-option disabling in selectbox)
         st.selectbox("Acting as", positions, key="position", on_change=switch_position,
-                     index=positions.index(current_role) if current_role in positions else None)
+                     index=positions.index(current_role) if current_role in positions else None,
+                     help="[NOTE] Switch roles only if approvals are needed. Some roles may be completed.")
+        
+        # Show which roles are complete
+        if completed_roles:
+            st.caption(f"[OK] {', '.join(completed_roles)} - All approvals complete")
     
     st.caption(f"{name or 'No user'}, {get(me, 'role', 'no role')}")
     st.divider()

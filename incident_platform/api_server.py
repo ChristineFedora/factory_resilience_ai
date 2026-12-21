@@ -6,15 +6,26 @@ Integrates LangGraph for pause/resume around approval steps.
 
 import json
 import os
+import sys
 from datetime import datetime
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 import logging
 
 from ipf import config, db, engine, live, gen, flow, score, gate
+from investigation_agent import get_investigation_agent, investigate_incident, AIModelWrapper
 
 # Initialize Flask
 app = Flask(__name__)
+
+# Debug: Write to file immediately
+try:
+    with open('api_debug.log', 'w') as f:
+        f.write("API Server started\n")
+        f.flush()
+except:
+    pass
+
 CORS(app)
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -28,6 +39,8 @@ _current_user = None
 _simulation_time = 0
 _workflow_graph = None
 _workflow_checkpointer = None
+_scenario_events = []  # Store events from loaded scenario
+_event_index = 0  # Track which event to process next
 
 
 def init():
@@ -57,18 +70,167 @@ def health():
     }), 200
 
 
+def build_dependency_graph(db, inc_id):
+    """Build dependency graph from evidence and hypotheses."""
+    try:
+        # Get all assets mentioned in evidence for this incident
+        assets = {}
+        rows = db.execute(
+            "SELECT DISTINCT asset FROM evidence WHERE inc=? AND asset IS NOT NULL",
+            (inc_id,)
+        ).fetchall()
+        
+        for row in rows:
+            asset = row[0]
+            if asset:
+                assets[asset] = True
+        
+        # Build nodes from assets
+        nodes = []
+        for asset in assets.keys():
+            nodes.append({
+                "id": asset,
+                "label": asset.replace("_", " ").title()
+            })
+        
+        # Build edges based on typical dependencies
+        edges = []
+        asset_list = list(assets.keys())
+        
+        # Add some logical connections based on common patterns
+        dependency_patterns = {
+            "web_server": ["database", "cache"],
+            "api": ["database", "message_queue"],
+            "cache": ["database"],
+            "message_queue": ["database"],
+            "database": []
+        }
+        
+        for source in asset_list:
+            for target in asset_list:
+                if source != target:
+                    source_key = source.lower().replace(" ", "_")
+                    target_key = target.lower().replace(" ", "_")
+                    
+                    # Check if there's a dependency pattern
+                    for pattern, deps in dependency_patterns.items():
+                        if pattern in source_key:
+                            for dep in deps:
+                                if dep in target_key:
+                                    edges.append({
+                                        "source": source,
+                                        "target": target
+                                    })
+        
+        return {
+            "image_url": None,
+            "caption": f"System dependency graph - {len(nodes)} components, {len(edges)} connections",
+            "nodes": nodes,
+            "edges": edges
+        }
+    except Exception as e:
+        logger.error(f"Error building dependency graph: {e}")
+        return {
+            "image_url": None,
+            "caption": "Dependency graph",
+            "nodes": [],
+            "edges": []
+        }
+
+
+def build_impact_ledger(db, evidence, inc_id):
+    """Build impact ledger from evidence and incident data."""
+    try:
+        # Calculate impact metrics
+        total_evidence = len(evidence)
+        
+        # Count evidence by source/type
+        evidence_by_source = {}
+        for e in evidence:
+            source = e.get("source", "unknown")
+            evidence_by_source[source] = evidence_by_source.get(source, 0) + 1
+        
+        # Build cards with metrics
+        cards = []
+        
+        # Total impact estimate (based on evidence count)
+        impact_severity = min(100, total_evidence * 15)
+        cards.append({
+            "label": "Impact Severity",
+            "value": f"{impact_severity}%",
+            "note": "Based on evidence accumulation"
+        })
+        
+        # Customer impact estimate
+        customer_impact = total_evidence * 50 if total_evidence > 0 else 0
+        cards.append({
+            "label": "Customers Affected",
+            "value": customer_impact,
+            "note": f"{total_evidence} evidence records"
+        })
+        
+        # Service degradation
+        degradation = min(99, total_evidence * 20)
+        cards.append({
+            "label": "Service Degradation",
+            "value": f"{degradation}%",
+            "note": "Estimated performance impact"
+        })
+        
+        # Financial impact estimate ($1000 per evidence record)
+        financial_impact = total_evidence * 1000
+        cards.append({
+            "label": "Financial Impact",
+            "value": f"${financial_impact:,}",
+            "note": "Estimated cost of downtime"
+        })
+        
+        # Build segments by evidence source
+        segments = []
+        for source, count in sorted(evidence_by_source.items()):
+            percentage = (count / total_evidence * 100) if total_evidence > 0 else 0
+            segments.append({
+                "segment": source or "Unknown",
+                "value": count,
+                "percentage": percentage
+            })
+        
+        # If no segments, add a default one
+        if not segments:
+            segments = [{"segment": "No data", "value": 0, "percentage": 0}]
+        
+        return {
+            "cards": cards,
+            "segments": segments
+        }
+    except Exception as e:
+        logger.error(f"Error building impact ledger: {e}")
+        return {
+            "cards": [],
+            "segments": []
+        }
+
+
 @app.route("/api/incident", methods=["GET"])
 def get_incident():
     """
     Main endpoint returning complete incident data for the frontend.
     Returns everything needed to render the 4-step workflow.
     """
+    logger.info("[get_incident] Called")
     init()
+    
+    print(f">>> [get_incident] Checking for open incidents...")
     
     # Try to get the current open incident, don't fall back to closed incidents
     inc = _engine.cur()
     
     if inc is None:
+        print(f">>> [get_incident] No incident found - returning empty response")
+        with open('D:\\ust\\code\\factory_resilience\\api_debug.log', 'a') as f:
+            f.write(f"[get_incident] No incident found\n")
+            f.flush()
+        logger.info("[get_incident] No incident found - returning empty response")
         return jsonify({
             "incident": None,
             "current_user": {"name": "analyst", "role": "analyst"},
@@ -83,6 +245,11 @@ def get_incident():
         }), 200
     
     inc_dict = dict(inc)
+    print(f">>> [get_incident] Found incident {inc_dict.get('id')} with status {inc_dict.get('status')}")
+    with open('D:\\ust\\code\\factory_resilience\\api_debug.log', 'a') as f:
+        f.write(f"[get_incident] Found incident {inc_dict.get('id')} with status {inc_dict.get('status')}\n")
+        f.flush()
+    logger.info(f"[get_incident] Found incident {inc_dict.get('id')} with status {inc_dict.get('status')}")
     
     # Get evidence from database
     evidence = []
@@ -153,6 +320,35 @@ def get_incident():
     # Compute evidence score using Python scoring algorithm
     inc_id = inc_dict.get("id", "unknown")
     evidence_score_data = score.calculate_evidence_score(_db, inc_id, _cfg)
+    
+    # Run investigation agent for hypotheses and recommendations
+    try:
+        # Wrap the live_model function to provide an object interface
+        ai_model_wrapper = None
+        if hasattr(live, 'live_model'):
+            ai_model_wrapper = AIModelWrapper(live.live_model)
+        
+        investigation_result = investigate_incident(
+            incident=inc_dict,
+            evidence=evidence,
+            ai_model=ai_model_wrapper
+        )
+        
+        # Use investigation results
+        hypotheses_from_ai = investigation_result.hypotheses
+        recommendations_from_ai = investigation_result.recommendations
+        ai_status = investigation_result.ai_status
+        decision_posture = investigation_result.decision_posture
+        
+        logger.info(f"Investigation source: {investigation_result.source}, confidence: {investigation_result.confidence}")
+        if investigation_result.errors:
+            logger.warning(f"Investigation errors: {investigation_result.errors}")
+    except Exception as e:
+        logger.error(f"Investigation agent error: {e}")
+        hypotheses_from_ai = hypotheses  # Fallback to database hypotheses
+        recommendations_from_ai = ["Record evidence", "Generate hypotheses", "Review findings"]
+        ai_status = "ERROR"
+        decision_posture = "Investigation unavailable"
     
     # Get current user's role
     current_user = _current_user or "analyst"
@@ -237,28 +433,20 @@ def get_incident():
         "scenario": {
             "hypothesis": inc_dict.get("note", "Incident under review")
         },
-        "overview_description": f"Incident {inc_dict.get('id', 'unknown')} detected. {len(evidence)} evidence records found. {len(hypotheses)} hypotheses generated.",
+        "overview_description": f"Incident {inc_dict.get('id', 'unknown')} detected. {len(evidence)} evidence records found. {len(hypotheses_from_ai)} hypotheses generated.",
         "overview_metrics": [
             {"label": "Total Evidence", "value": len(evidence), "note": "pieces of data"},
-            {"label": "Hypotheses", "value": len(hypotheses), "note": "likely causes"},
+            {"label": "Hypotheses", "value": len(hypotheses_from_ai), "note": "likely causes"},
             {"label": "Status", "value": inc_dict.get("status", "OPEN"), "note": "current state"},
             {"label": "Duration", "value": f"{_simulation_time}s", "note": "simulated time"}
         ],
-        "hypotheses": hypotheses,
+        "hypotheses": hypotheses_from_ai,
         "evidence": evidence,
-        "graph": {
-            "image_url": None,
-            "caption": "Dependency graph",
-            "nodes": [],
-            "edges": []
-        },
-        "ledger": {
-            "cards": [],
-            "segments": []
-        },
-        "ai_status": "PENDING",
-        "decision_posture": "Awaiting investigation results",
-        "recommendations": ["Record evidence", "Generate hypotheses", "Review findings"],
+        "graph": build_dependency_graph(_db, inc_dict.get("id")),
+        "ledger": build_impact_ledger(_db, evidence, inc_dict.get("id")),
+        "ai_status": ai_status,
+        "decision_posture": decision_posture,
+        "recommendations": recommendations_from_ai,
         "report": {
             "title": "Incident Report",
             "status": inc_dict.get("status", "OPEN"),
@@ -288,7 +476,17 @@ def set_acting_user():
 @app.route("/api/scenario/select", methods=["POST"])
 def select_scenario():
     """Load a scenario by ID."""
-    global _db, _engine, _cfg, _simulation_time, _initialized
+    global _db, _engine, _cfg, _simulation_time, _initialized, _scenario_events, _event_index
+    
+    import sys
+    
+    try:
+        with open('api_debug.log', 'a') as f:
+            f.write("\n=== select_scenario CALLED ===\n")
+            f.flush()
+    except Exception as e:
+        pass  # Ignore file write errors
+    
     data = request.get_json() or {}
     scenario_id = data.get("scenario_id", "golden")
     
@@ -297,7 +495,6 @@ def select_scenario():
         return jsonify({"success": False, "error": f"Scenario not found: {scenario_id}"}), 404
     
     try:
-        # Reinitialize database for clean slate
         _db = db.connect(":memory:")
         gen.make(_db, seed=1)
         
@@ -328,17 +525,12 @@ def select_scenario():
         
         _db.commit()
         
-        # Process events to populate incident
-        event_count = 0
-        for ev in scenario.get("events", []):
-            try:
-                result = _engine.handle(ev)
-                event_count += 1
-                logger.info(f"Event {event_count}: {ev.get('kind', 'unknown')} - {result}")
-            except Exception as e:
-                logger.error(f"Error processing event {event_count}: {e}")
+        # Store events for processing via /api/simulation/next
+        # Do NOT execute them automatically - let user control progression
+        _scenario_events = scenario.get("events", [])
+        _event_index = 0
         
-        logger.info(f"Processed {event_count} events from scenario")
+        logger.info(f"Scenario loaded: {scenario_id} with {len(_scenario_events)} events ready to process")
         
     except Exception as e:
         logger.error(f"Failed to load scenario: {e}")
@@ -352,35 +544,94 @@ def select_scenario():
 @app.route("/api/simulation/next", methods=["POST"])
 def simulation_next():
     """Process next simulation event."""
-    global _simulation_time
-    _simulation_time += 1
-    return jsonify({"success": True, "time": _simulation_time}), 200
+    global _simulation_time, _engine, _scenario_events, _event_index
+    
+    if not _scenario_events or _event_index >= len(_scenario_events):
+        return jsonify({"success": False, "error": "No more events to process"}), 400
+    
+    # Get next event and process it
+    event = _scenario_events[_event_index]
+    _event_index += 1
+    
+    try:
+        _engine.handle(event)
+        _simulation_time = event.get("t", _simulation_time + 1)
+        logger.info(f"Processed event {_event_index}: {event.get('kind')} at t={_simulation_time}")
+    except Exception as e:
+        logger.error(f"Failed to process event: {e}")
+        return jsonify({"success": False, "error": str(e)}), 400
+    
+    return jsonify({"success": True, "time": _simulation_time, "event_index": _event_index}), 200
 
 
 @app.route("/api/simulation/run-to", methods=["POST"])
 def simulation_run_to():
     """Run simulation to specified time."""
-    global _simulation_time
+    global _simulation_time, _engine, _scenario_events, _event_index
     data = request.get_json() or {}
     target = data.get("time", 100)
-    _simulation_time = target
-    return jsonify({"success": True, "time": _simulation_time}), 200
+    
+    try:
+        # Process all events up to target time
+        while _event_index < len(_scenario_events):
+            event = _scenario_events[_event_index]
+            if event.get("t", 0) > target:
+                break
+            _engine.handle(event)
+            _event_index += 1
+            _simulation_time = event.get("t", _simulation_time + 1)
+        logger.info(f"Simulation run to t={_simulation_time}, processed {_event_index} events")
+    except Exception as e:
+        logger.error(f"Failed to run simulation: {e}")
+        return jsonify({"success": False, "error": str(e)}), 400
+    
+    return jsonify({"success": True, "time": _simulation_time, "event_index": _event_index}), 200
 
 
 @app.route("/api/simulation/run-all", methods=["POST"])
 def simulation_run_all():
     """Run entire simulation."""
-    global _simulation_time
-    _simulation_time = 100
-    return jsonify({"success": True, "time": _simulation_time}), 200
+    global _simulation_time, _engine, _scenario_events, _event_index
+    
+    logger.info(f"[run-all] Starting with {len(_scenario_events)} events, current index={_event_index}")
+    
+    try:
+        # Process all remaining events
+        while _event_index < len(_scenario_events):
+            event = _scenario_events[_event_index]
+            logger.info(f"[run-all] Processing event {_event_index}: {event.get('kind')}")
+            _engine.handle(event)
+            _event_index += 1
+            _simulation_time = event.get("t", _simulation_time + 1)
+        logger.info(f"[run-all] Simulation complete: t={_simulation_time}, processed {_event_index} total events")
+    except Exception as e:
+        logger.error(f"[run-all] Failed to run simulation: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"success": False, "error": str(e)}), 400
+    
+    return jsonify({"success": True, "time": _simulation_time, "event_index": _event_index}), 200
 
 
 @app.route("/api/simulation/reset", methods=["POST"])
 def simulation_reset():
     """Reset simulation."""
-    global _simulation_time, _initialized
+    global _simulation_time, _initialized, _engine, _current_user, _scenario_events, _event_index
+    logger.info("[reset] Called")
     _simulation_time = 0
     _initialized = False
+    _current_user = None  # Reset to default analyst
+    _scenario_events = []  # Clear scenario events
+    _event_index = 0  # Reset event counter
+    
+    # Reset the engine to clear all incidents and their data
+    if _engine:
+        try:
+            _engine.reset()
+            logger.info("[reset] Engine reset successfully")
+        except Exception as e:
+            logger.error(f"Error resetting engine: {e}")
+    
     return jsonify({"success": True}), 200
 
 
