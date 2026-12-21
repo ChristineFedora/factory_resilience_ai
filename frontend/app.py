@@ -40,14 +40,14 @@ URL = os.getenv("BACKEND_URL", "").rstrip("/")
 if not URL:
     try:
         URL = st.secrets.get("backend_url", "http://localhost:5000").rstrip("/")
-    except KeyError:
+    except Exception:
         URL = "http://localhost:5000"
 
 TOKEN = os.getenv("BACKEND_TOKEN", "")
 if not TOKEN:
     try:
         TOKEN = st.secrets.get("backend_token", "")
-    except KeyError:
+    except Exception:
         TOKEN = ""
 
 
@@ -91,7 +91,7 @@ def post(path, body=None):
 
 def chip(text):
     t = str(text or "Unknown")
-    tones = {"green": ["MET", "APPROVED", "RESOLVED", "CLOSED"],
+    tones = {"green": ["ON_TRACK", "MET", "APPROVED", "RESOLVED", "CLOSED"],
              "red": ["MISSED", "PARTIAL", "REJECTED"],
              "amber": ["PENDING", "PROPOSED", "OPEN", "RETURNED"]}
     tone = next((c for c, words in tones.items() if t.upper() in words), "grey")
@@ -179,7 +179,7 @@ For more help, see: `TROUBLESHOOTING_GUIDE.md`
         st.rerun()
     st.stop()
 
-inc = get(data, "incident", data)
+inc = get(data, "incident", None)
 me = get(data, "current_user", {})
 name = get(me, "name")
 approvals = get(data, "approvals", [])
@@ -276,7 +276,8 @@ with st.sidebar:
         if completed_roles:
             st.caption(f"[OK] {', '.join(completed_roles)} - All approvals complete")
     
-    st.caption(f"{name or 'No user'}, {get(me, 'role', 'no role')}")
+    who = get(me, "role", "")
+    st.caption(f"{name or 'No user'}" + (f", {who}" if who and who != name else ""))
     st.divider()
 
     st.subheader("Simulation")
@@ -305,6 +306,19 @@ with st.sidebar:
     if st.button("Reset simulation", width="stretch", disabled=is_position_selected):
         confirm("Reset the simulation? Current progress will be lost.",
                 "api/simulation/reset")
+
+if not inc:
+    st.markdown("## No incident yet")
+    st.write("The platform is waiting for the first abnormal reading. "
+             "Start the demo to replay the first events of the selected scenario.")
+    if scens and st.button("Start the demo", type="primary"):
+        post("api/scenario/select", {"scenario_id": get(pick, "id")})
+        post("api/simulation/next")
+        post("api/simulation/next")
+        st.rerun()
+    st.caption("Or use Load scenario and Next event in the sidebar.")
+    st.stop()
+
 
 def show(k):
     return escape(str(get(inc, k, "-")))

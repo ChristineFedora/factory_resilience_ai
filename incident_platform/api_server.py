@@ -29,7 +29,7 @@ try:
         f.write("API Server started\n")
         f.flush()
 except:
-    pass
+    pass  # Ignore if file can't be written
 
 CORS(app)
 logging.basicConfig(level=logging.INFO)
@@ -232,9 +232,6 @@ def get_incident():
     
     if inc is None:
         print(f">>> [get_incident] No incident found - returning empty response")
-        with open('D:\\ust\\code\\factory_resilience\\api_debug.log', 'a') as f:
-            f.write(f"[get_incident] No incident found\n")
-            f.flush()
         logger.info("[get_incident] No incident found - returning empty response")
         return jsonify({
             "incident": None,
@@ -251,9 +248,6 @@ def get_incident():
     
     inc_dict = dict(inc)
     print(f">>> [get_incident] Found incident {inc_dict.get('id')} with status {inc_dict.get('status')}")
-    with open('D:\\ust\\code\\factory_resilience\\api_debug.log', 'a') as f:
-        f.write(f"[get_incident] Found incident {inc_dict.get('id')} with status {inc_dict.get('status')}\n")
-        f.flush()
     logger.info(f"[get_incident] Found incident {inc_dict.get('id')} with status {inc_dict.get('status')}")
     
     # Get evidence from database
@@ -484,13 +478,6 @@ def select_scenario():
     global _db, _engine, _cfg, _simulation_time, _initialized, _scenario_events, _event_index
     
     import sys
-    
-    try:
-        with open('api_debug.log', 'a') as f:
-            f.write("\n=== select_scenario CALLED ===\n")
-            f.flush()
-    except Exception as e:
-        pass  # Ignore file write errors
     
     data = request.get_json() or {}
     scenario_id = data.get("scenario_id", "golden")
