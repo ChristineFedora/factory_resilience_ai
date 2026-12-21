@@ -1,50 +1,17 @@
 API Server started
+[get_incident] No incident found
 
 === select_scenario CALLED ===
-
-[select_scenario] Starting for golden
-[select_scenario] NEW engine created
-[select_scenario] Incidents in NEW engine before assets: 0
-[select_scenario] After assets/order: Incidents=0, Actions=0, Approvals=0
-
-[select_scenario] Starting for golden
-[select_scenario] NEW engine created
-[select_scenario] Incidents in NEW engine before assets: 0
-[select_scenario] After assets/order: Incidents=0, Actions=0, Approvals=0
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
-
-[select_scenario] Starting for golden
-[select_scenario] NEW engine created
-[select_scenario] Incidents in NEW engine before assets: 0
-[select_scenario] After assets/order: Incidents=0, Actions=0, Approvals=0
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
-
-[select_scenario] Starting for golden
-[select_scenario] NEW engine created
-[select_scenario] Incidents in NEW engine before assets: 0
-[select_scenario] After assets/order: Incidents=0, Actions=0, Approvals=0
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
 [get_incident] No incident found
-[get_incident] Found incident INC-1 with status VALIDATING
-[get_incident] Found incident INC-1 with status VALIDATING

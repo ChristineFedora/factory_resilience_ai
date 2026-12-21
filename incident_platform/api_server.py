@@ -12,6 +12,11 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 import logging
 
+# Ensure we're in the incident_platform directory
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+os.chdir(_script_dir)
+sys.path.insert(0, _script_dir)
+
 from ipf import config, db, engine, live, gen, flow, score, gate
 from investigation_agent import get_investigation_agent, investigate_incident, AIModelWrapper
 
@@ -686,7 +691,8 @@ def get_scenarios():
     return [
         {"id": "golden", "name": "golden", "label": "Golden Path"},
         {"id": "failure", "name": "failure", "label": "Component Failure"},
-        {"id": "cascade", "name": "cascade", "label": "Cascade Failure"}
+        {"id": "cascade", "name": "cascade", "label": "Cascade Failure"},
+        {"id": "independent", "name": "independent", "label": "Independent Failure"}
     ]
 
 
