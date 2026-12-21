@@ -1,0 +1,283 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                 POSITION-BASED ACTING AS - VISUAL DIAGRAM                 ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+PART 1: SIDEBAR - BEFORE vs AFTER
+════════════════════════════════════════════════════════════════════════════
+
+BEFORE (Original):
+┌────────────────────────────┐
+│ Incident Console           │
+│ ┌──────────────────────────┤
+│ │ Acting as:               │
+│ │ ┌──────────────────────┐ │
+│ │ │ John Doe        ▼    │ │  ← Real name shown
+│ │ │ Jane Smith           │ │
+│ │ │ Bob Johnson          │ │
+│ │ └──────────────────────┘ │
+│ │                          │
+│ │ No confirmation needed   │
+│ └──────────────────────────┘
+└────────────────────────────┘
+
+AFTER (New):
+┌────────────────────────────┐
+│ Incident Console           │
+│ ┌──────────────────────────┤
+│ │ Acting as:               │
+│ │ ┌──────────────────────┐ │
+│ │ │ analyst         ▼    │ │  ← Position shown
+│ │ │ manager              │ │
+│ │ │ director             │ │
+│ │ └──────────────────────┘ │
+│ │                          │
+│ │ John Doe, analyst role   │  ← Full info below
+│ ├──────────────────────────┤
+│ │ Simulation               │
+│ │ ✓ All buttons ENABLED    │
+│ └──────────────────────────┘
+└────────────────────────────┘
+
+
+PART 2: POPUP DIALOG - APPROVAL/DECLINE
+════════════════════════════════════════════════════════════════════════════
+
+User clicks "manager" position:
+
+    ┌───────────────────────────────────┐
+    │  Approve Position Change          │
+    ├───────────────────────────────────┤
+    │                                   │
+    │   Switch to position: manager?    │
+    │   User: Jane Smith                │
+    │                                   │
+    │   ┌──────────────┐  ┌──────────┐ │
+    │   │  ✓ Approve  │  │ Decline  │ │
+    │   │  (GREEN)    │  │  (GRAY)  │ │
+    │   └──────────────┘  └──────────┘ │
+    │                                   │
+    └───────────────────────────────────┘
+
+
+PART 3: AFTER APPROVAL - CONTROLS DISABLED
+════════════════════════════════════════════════════════════════════════════
+
+After clicking "Approve":
+
+SIDEBAR - ALL CONTROLS DISABLED:
+┌────────────────────────────┐
+│ Incident Console           │
+│ ┌──────────────────────────┤
+│ │ Acting as:               │
+│ │ ┌──────────────────────┐ │
+│ │ │ manager (selected)   │ │  ← Position changed
+│ │ │ analyst              │ │
+│ │ │ director             │ │
+│ │ └──────────────────────┘ │
+│ │                          │
+│ │ Jane Smith, manager role │
+│ ├──────────────────────────┤
+│ │ Simulation               │
+│ │ ✗ Scenario selector      │  ← DISABLED (grayed)
+│ │ ✗ Load scenario          │  ← DISABLED (grayed)
+│ │ ✗ Next event             │  ← DISABLED (grayed)
+│ │ ✗ Run to time slider     │  ← DISABLED (grayed)
+│ │ ✗ Run to selected time   │  ← DISABLED (grayed)
+│ │ ✗ Run all                │  ← DISABLED (grayed)
+│ │ ✗ Reset simulation       │  ← DISABLED (grayed)
+│ └──────────────────────────┘
+└────────────────────────────┘
+
+
+PART 4: STEP 3 - APPROVALS ENABLED
+════════════════════════════════════════════════════════════════════════════
+
+Main area - Step 3 "Approve" is now active:
+
+LEFT SIDE - RECOMMENDATION:
+┌─────────────────────────────┐
+│ Recommendation:             │
+├─────────────────────────────┤
+│ [PENDING]                   │
+│                             │
+│ Take immediate corrective   │
+│ action to restore service   │
+└─────────────────────────────┘
+
+RIGHT SIDE - APPROVAL ACTIONS:
+┌──────────────────────────────────┐
+│ Actions:                         │
+├──────────────────────────────────┤
+│ Restart failed service [AWAITING]│
+│ ───────────────────────────────  │
+│ Detail: Restart the web server   │
+│ that crashed                     │
+│                                  │
+│ Manager, v2, Needs: manager      │
+│ Approved by: no one yet          │
+│                                  │
+│ ┌────────┐ ┌────────┐ ┌────────┐│
+│ │Approve │ │ Return │ │ Reject ││
+│ │  ✓     │ │  ⟲    │ │  ✗     ││
+│ └────────┘ └────────┘ └────────┘│
+│                                  │
+├──────────────────────────────────┤
+│ Scale up database tier [AWAITING]│
+│ ───────────────────────────────  │
+│ Detail: Increase database tier   │
+│ to handle increased load         │
+│                                  │
+│ Manager, v1, Needs: manager      │
+│ Approved by: no one yet          │
+│                                  │
+│ ┌────────┐ ┌────────┐ ┌────────┐│
+│ │Approve │ │ Return │ │ Reject ││
+│ │  ✓     │ │  ⟲    │ │  ✗     ││
+│ └────────┘ └────────┘ └────────┘│
+└──────────────────────────────────┘
+
+
+PART 5: STATE FLOW DIAGRAM
+════════════════════════════════════════════════════════════════════════════
+
+                        ┌──────────────────────┐
+                        │  INITIAL STATE       │
+                        │  - Position: analyst │
+                        │  - Controls: ENABLED │
+                        └──────────┬───────────┘
+                                   │
+                     ┌─────────────▼─────────────┐
+                     │ User clicks different     │
+                     │ position in dropdown      │
+                     └─────────────┬─────────────┘
+                                   │
+                     ┌─────────────▼─────────────┐
+                     │ POPUP APPEARS            │
+                     │ "Approve Position Change?"│
+                     └────┬────────────────┬─────┘
+                          │                │
+            ┌─────────────▼──┐  ┌──────────▼──────────┐
+            │ User clicks    │  │ User clicks Decline│
+            │ "Approve"      │  │                     │
+            └─────────────┬──┘  └──────────┬──────────┘
+                          │                │
+            ┌─────────────▼──┐  ┌──────────▼──────────┐
+            │ APPROVED STATE │  │ CANCEL - NO CHANGE  │
+            │ ✓ Position      │  │ ✓ Position stays    │
+            │   changed       │  │   same              │
+            │ ✓ Controls      │  │ ✓ Controls stay     │
+            │   DISABLED      │  │   ENABLED           │
+            │ ✓ Step 3 active │  │ ✓ Continue workflow │
+            │ ✓ Ready for     │  │                     │
+            │   approvals     │  │                     │
+            └─────────────────┘  └─────────────────────┘
+
+
+PART 6: DATA FLOW
+════════════════════════════════════════════════════════════════════════════
+
+Frontend (Streamlit App)
+│
+├─ Fetches: GET /api/incident
+│   Returns: {
+│     acting_users: [
+│       {name: "john", role: "analyst"},
+│       {name: "jane", role: "manager"},
+│       {name: "bob", role: "director"}
+│     ],
+│     current_user: {name: "john", role: "analyst"}
+│   }
+│
+├─ User selects position in dropdown
+│   └─ Calls: switch_position()
+│      └─ Shows: approve_position_change(user_data)
+│
+├─ User clicks "Approve"
+│   └─ Posts: POST /api/session/acting-user
+│      Body: {name: "jane"}
+│      └─ Sets: position_selected = True
+│         └─ Disables: All simulation buttons
+│            └─ Enables: Step 3 approval actions
+│
+└─ User clicks "Decline"
+   └─ Sets: position_selected = False
+      └─ Keeps: All controls enabled
+
+
+PART 7: BUTTON STATES COMPARISON
+════════════════════════════════════════════════════════════════════════════
+
+                    INITIAL STATE    APPROVED STATE
+                    ─────────────    ──────────────
+Scenario dropdown   ✓ ENABLED        ✗ DISABLED
+Load scenario       ✓ ENABLED        ✗ DISABLED
+Next event          ✓ ENABLED        ✗ DISABLED
+Run to time slider  ✓ ENABLED        ✗ DISABLED
+Run to selected     ✓ ENABLED        ✗ DISABLED
+Run all             ✓ ENABLED        ✗ DISABLED
+Reset simulation    ✓ ENABLED        ✗ DISABLED
+
+APPROVAL ACTIONS    ✗ HIDDEN         ✓ VISIBLE
+(Approve/Return/    (Step 3           (Step 3
+Reject buttons)     disabled)         ENABLED)
+
+
+PART 8: VISUAL INDICATORS
+════════════════════════════════════════════════════════════════════════════
+
+ENABLED BUTTON:
+┌──────────────────────┐
+│  Next event          │  ← Black text
+│  (clickable cursor)  │  ← Normal color
+└──────────────────────┘
+
+DISABLED BUTTON:
+┌──────────────────────┐
+│  Next event          │  ← Gray text
+│  (not-allowed cursor)│  ← Faded color
+└──────────────────────┘  ← Can't click
+
+
+PART 9: CONFIGURATION MAPPING
+════════════════════════════════════════════════════════════════════════════
+
+config.json:
+{
+  "users": {
+    "john_doe": "analyst",
+    "jane_smith": "manager",
+    "bob_jones": "director"
+  }
+}
+
+Frontend Dropdown Shows:
+┌──────────────────────┐
+│ Acting as:           │
+│ ┌────────────────────┤
+│ │ analyst        ▼   │  ← analyst (from "john_doe")
+│ │ manager            │  ← manager (from "jane_smith")
+│ │ director           │  ← director (from "bob_jones")
+│ └────────────────────┘
+└──────────────────────┘
+
+Popup Shows When Switching:
+┌──────────────────────────────┐
+│ Switch to position: manager? │
+│ User: jane_smith             │  ← Real name shown here
+│                              │
+│ [✓ Approve] [✗ Decline]      │
+└──────────────────────────────┘
+
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║                           KEY TAKEAWAYS                                     ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+✓ Dropdown shows POSITIONS (roles) only
+✓ Real names shown only in approval dialog
+✓ Approval popup has two options: Approve or Decline
+✓ Approve → Changes position, disables controls, enables approvals
+✓ Decline → Cancels change, keeps controls enabled
+✓ Approval actions (Approve/Return/Reject) work in Step 3
+✓ All simulation controls disabled during approval period
+✓ Clean, intuitive user experience

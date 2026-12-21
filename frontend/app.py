@@ -177,41 +177,71 @@ if st.session_state.get("note"):
     st.error(f"The last action failed: {st.session_state.pop('note')}")
 
 
-def switch_user():
-    if not post("api/session/acting-user", {"name": st.session_state.user}):
-        del st.session_state["user"]
+@st.dialog("Approve Position Change")
+def approve_position_change(user_data):
+    st.write(f"Switch to position: **{get(user_data, 'role')}**?")
+    st.write(f"User: {get(user_data, 'name')}")
+    
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Approve", type="primary", width="stretch", key="approve_pos"):
+            if post("api/session/acting-user", {"name": get(user_data, "name")}):
+                st.session_state.position_selected = True
+                st.rerun()
+    with col2:
+        if st.button("Decline", type="secondary", width="stretch", key="decline_pos"):
+            st.session_state.position_selected = False
+            st.rerun()
+
+
+def switch_position():
+    acting_users = get(data, "acting_users", [])
+    selected_role = st.session_state.get("position")
+    
+    for user in acting_users:
+        if get(user, "role") == selected_role:
+            approve_position_change(user)
+            break
 
 
 with st.sidebar:
     st.header("Incident Console")
-    users = [get(u, "name") for u in get(data, "acting_users", [])]
-    if users:
-        st.selectbox("Acting as", users, key="user", on_change=switch_user,
-                     index=users.index(name) if name in users else None)
+    acting_users = get(data, "acting_users", [])
+    
+    if acting_users:
+        positions = [get(u, "role") for u in acting_users]
+        current_role = get(me, "role", "")
+        
+        st.selectbox("Acting as", positions, key="position", on_change=switch_position,
+                     index=positions.index(current_role) if current_role in positions else None)
+    
     st.caption(f"{name or 'No user'}, {get(me, 'role', 'no role')}")
     st.divider()
 
     st.subheader("Simulation")
     scens = get(data, "scenarios", [])
+    is_position_selected = st.session_state.get("position_selected", False)
+    
     if scens:
         pick = st.selectbox("Scenario", scens,
-                            format_func=lambda s: get(s, "label", get(s, "name")))
-        if st.button("Load scenario", width="stretch"):
+                            format_func=lambda s: get(s, "label", get(s, "name")),
+                            disabled=is_position_selected)
+        if st.button("Load scenario", width="stretch", disabled=is_position_selected):
             post("api/scenario/select", {"scenario_id": get(pick, "id")})
             st.rerun()
-    if st.button("Next event", type="primary", width="stretch"):
+    if st.button("Next event", type="primary", width="stretch", disabled=is_position_selected):
         post("api/simulation/next")
         st.rerun()
     end = get(get(data, "simulation", {}), "target_time", None)
     if end is not None and int(end) > 0:
-        t = st.slider("Run to time", 0, int(end), int(end))
-        if st.button("Run to selected time", width="stretch"):
+        t = st.slider("Run to time", 0, int(end), int(end), disabled=is_position_selected)
+        if st.button("Run to selected time", width="stretch", disabled=is_position_selected):
             post("api/simulation/run-to", {"time": t})
             st.rerun()
-    if st.button("Run all", width="stretch"):
+    if st.button("Run all", width="stretch", disabled=is_position_selected):
         post("api/simulation/run-all")
         st.rerun()
-    if st.button("Reset simulation", width="stretch"):
+    if st.button("Reset simulation", width="stretch", disabled=is_position_selected):
         confirm("Reset the simulation? Current progress will be lost.",
                 "api/simulation/reset")
 
@@ -327,7 +357,7 @@ elif now == 2:
                         if col.button(act, key=f"{key}-{act}", type=kind, width="stretch"):
                             confirm(f"{act}: {get(a, 'action')} ({key})?",
                                     f"approvals/{quote(key, safe='')}/{act.lower()}")
-                else:
+                elif get(a, "blocked_reason"):
                     st.caption(get(a, "blocked_reason"))
         if not approvals:
             st.info("No approval actions yet.")

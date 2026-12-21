@@ -11,7 +11,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 import logging
 
-from ipf import config, db, engine, live, gen, flow, score
+from ipf import config, db, engine, live, gen, flow, score, gate
 
 # Initialize Flask
 app = Flask(__name__)
@@ -196,7 +196,7 @@ def get_incident():
                 if status != "AWAITING_APPROVAL":
                     blocked_reason = f"Action is {status.lower()}"
                 else:
-                    blocked_reason = f"Requires {', '.join(required_roles)} role"
+                    blocked_reason = f"Requires {', '.join(required_roles)} role" if required_roles else "No role specified"
             
             approvals.append({
                 "id": action_id,
@@ -387,11 +387,47 @@ def simulation_reset():
 @app.route("/api/approvals/<approval_id>/<action>", methods=["POST"])
 def approve_action(approval_id, action):
     """Handle approval action (approve, return, reject)."""
-    return jsonify({
-        "success": True,
-        "approval_id": approval_id,
-        "action": action.upper()
-    }), 200
+    global _db, _engine, _cfg, _current_user
+    init()
+    
+    if action.upper() not in ["APPROVE", "RETURN", "REJECT"]:
+        return jsonify({"success": False, "error": f"Invalid action: {action}"}), 400
+    
+    try:
+        # Get the action details from database
+        a = _db.execute("SELECT * FROM action WHERE id=?", (approval_id,)).fetchone()
+        if a is None:
+            return jsonify({"success": False, "error": "Action not found"}), 404
+        
+        # Get reason from request
+        data = request.get_json() or {}
+        reason = data.get("reason", "")
+        
+        # Process the decision using gate.decide
+        result = gate.decide(_db, _cfg, approval_id, _current_user or "analyst", action.upper(), 
+                           datetime.now().timestamp())
+        
+        # Log the decision with reason if provided
+        if result != "duplicate" and reason:
+            from ipf import audit
+            inc_id = a["inc"]
+            audit.log(_db, inc_id, datetime.now().timestamp(), _current_user or "analyst", "decision_reason", reason)
+        _db.commit()
+        
+        if result == "duplicate":
+            return jsonify({"success": False, "error": "This decision has already been recorded"}), 400
+        
+        return jsonify({
+            "success": True,
+            "approval_id": approval_id,
+            "action": action.upper(),
+            "decision": result,
+            "user": _current_user
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error processing approval: {type(e).__name__}: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
 
 
 def get_scenarios():
