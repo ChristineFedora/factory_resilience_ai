@@ -1,3 +1,31 @@
 API Server started
 
-=== select_scenario CALLED ===
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = <sqlite3.Row object at 0x000002242C88E0B0>
+
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD7130>
+
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD6FE0>
+
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD6110>
+
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD6F80>
+
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD79D0>

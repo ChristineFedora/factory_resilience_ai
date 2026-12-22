@@ -1,11 +1,16 @@
 """
 Evidence Score Calculator
 
-Computes a confidence score (0-100) for incident evidence based on:
-- Quality of evidence (CONFIRMED vs SUSPECTED)
-- Evidence source trust levels
-- Coverage of identified problem areas
-- Hypothesis backing
+Computes a confidence score for incident evidence and hypotheses.
+Uses a simple points system:
+  - CONFIRMED evidence: +2 points
+  - SUSPECTED evidence: +1 point
+  - From trusted source: +1 point
+  
+Hypothesis band is determined by total points:
+  - 5+ points: High
+  - 2-4 points: Medium
+  - <2 points: Low
 
 Python-computed, not AI-generated. Used for validation and reporting.
 """
@@ -17,9 +22,56 @@ def calculate_hypothesis_confidence(db, inc_id, cfg):
     Returns "High", "Medium", or "Low" band.
     
     This is independent of AI assessment - purely based on evidence quality.
+    Uses incident-wide evidence for the calculation.
     """
     result = calculate_evidence_score(db, inc_id, cfg)
     return result["rating"]
+
+
+def calculate_hypothesis_per_asset_score(db, inc_id, asset, cfg):
+    """
+    Compute score for a specific asset's evidence.
+    Used to score hypotheses that focus on particular assets.
+    
+    Returns dict with score, points, and rating.
+    """
+    evidence_rows = db.execute(
+        "SELECT label, source FROM evidence WHERE inc=? AND asset=?",
+        (inc_id, asset)
+    ).fetchall()
+    
+    if not evidence_rows:
+        return {"score": 0, "points": 0, "rating": "Low", "asset": asset}
+    
+    trusted_sources = cfg.get("trusted_sources", [])
+    total_points = 0
+    
+    for label, source in evidence_rows:
+        # Base points for evidence quality
+        if label == "CONFIRMED":
+            total_points += 2
+        elif label == "SUSPECTED":
+            total_points += 1
+        
+        # Bonus for trusted source
+        if source in trusted_sources:
+            total_points += 1
+    
+    # Convert to band
+    if total_points >= 5:
+        rating = "High"
+    elif total_points >= 3:
+        rating = "Medium"
+    else:
+        rating = "Low"
+    
+    return {
+        "score": total_points,
+        "points": total_points,
+        "rating": rating,
+        "asset": asset,
+        "evidence_count": len(evidence_rows)
+    }
 
 
 def band_to_points(band):
@@ -28,14 +80,20 @@ def band_to_points(band):
 
 
 def points_to_band(points):
-    """Convert numeric level back to band."""
-    return {2: "High", 1: "Medium", 0: "Low"}.get(points, "Low")
+    """Convert numeric points to band. Points are 0-100 scale."""
+    # Map 0-100 score to bands using threshold at 5+ points for High
+    if points >= 5:
+        return "High"
+    elif points >= 2:
+        return "Medium"
+    else:
+        return "Low"
 
 
 def band_gap(ai_band, calc_band):
     """
     Compute gap between AI band and calculated band.
-    Returns gap magnitude (0, 1, or 2+).
+    Returns gap magnitude (0, 1, or 2).
     """
     ai_pts = band_to_points(ai_band)
     calc_pts = band_to_points(calc_band)
@@ -54,102 +112,110 @@ def should_flag_hypothesis(ai_band, calc_band):
 def calculate_evidence_score(db, inc_id, cfg):
     """
     Compute evidence quality score for an incident.
+    Uses simple point system: +2 for CONFIRMED, +1 for SUSPECTED.
+    Bonus +1 if from trusted source.
     
     Returns dict with:
-    - score: 0-100 confidence level
+    - points: total points earned
+    - rating: "High" (5+), "Medium" (2-4), or "Low" (<2)
     - breakdown: detailed scoring factors
-    - rating: "High", "Medium", "Low"
     """
     
     # Get all evidence for this incident
     evidence_rows = db.execute(
-        "SELECT id, label, source FROM evidence WHERE inc=?",
+        "SELECT id, label, source, asset FROM evidence WHERE inc=?",
         (inc_id,)
     ).fetchall()
     
     if not evidence_rows:
         return {
-            "score": 0,
+            "points": 0,
             "rating": "Low",
             "breakdown": {
                 "confirmed_count": 0,
                 "suspected_count": 0,
-                "trust_score": 0,
-                "coverage_score": 0,
-                "hypothesis_score": 0
+                "trusted_evidence_count": 0,
+                "total_evidence": 0,
+                "distinct_assets": 0
             }
         }
     
-    # 1. Evidence quality factor (40 points max)
-    confirmed = sum(1 for e in evidence_rows if e[1] == "CONFIRMED")
-    suspected = sum(1 for e in evidence_rows if e[1] == "SUSPECTED")
-    total = confirmed + suspected
-    
-    # Ratio of confirmed to total (0-40 points)
-    quality_factor = (confirmed / total * 40) if total > 0 else 0
-    
-    # 2. Source trust factor (30 points max)
     trusted_sources = cfg.get("trusted_sources", [])
-    trust_score = 0
+    total_points = 0
+    confirmed_count = 0
+    suspected_count = 0
+    trusted_count = 0
+    distinct_assets = set()
     
-    for evidence in evidence_rows:
-        source = evidence[2]
+    for evidence_id, label, source, asset in evidence_rows:
+        # Base points for evidence quality
+        if label == "CONFIRMED":
+            confirmed_count += 1
+            total_points += 2
+        elif label == "SUSPECTED":
+            suspected_count += 1
+            total_points += 1
+        
+        # Bonus for trusted source
         if source in trusted_sources:
-            trust_score += 2  # 2 points per trusted source
-        else:
-            trust_score += 1  # 1 point per other source
+            trusted_count += 1
+            total_points += 1
+        
+        if asset:
+            distinct_assets.add(asset)
     
-    # Cap at 30 points
-    source_factor = min(trust_score / (total * 2.5) * 30, 30) if total > 0 else 0
+    total_evidence = confirmed_count + suspected_count
     
-    # 3. Coverage factor (20 points max)
-    # How many distinct assets have evidence?
-    assets = db.execute(
-        "SELECT COUNT(DISTINCT asset) as cnt FROM evidence WHERE inc=?",
-        (inc_id,)
-    ).fetchone()
-    asset_count = assets[0] if assets else 0
-    
-    # Arbitrary: good coverage is >= 2 distinct assets
-    coverage_factor = min(asset_count / 2 * 20, 20)
-    
-    # 4. Hypothesis backing factor (10 points max)
-    # Do hypotheses cite evidence?
-    hyps = db.execute(
-        "SELECT COUNT(*) as cnt FROM hyp WHERE inc=? AND status='CURRENT'",
-        (inc_id,)
-    ).fetchone()
-    hyp_count = hyps[0] if hyps else 0
-    
-    # Hypotheses + evidence = better score (max 10 points)
-    hypothesis_factor = min((hyp_count / 2) * 10, 10)
-    
-    # Total score
-    total_score = quality_factor + source_factor + coverage_factor + hypothesis_factor
-    
-    # Determine rating band
-    if total_score >= 75:
+    # Determine rating band based on points
+    # High: 5+ points (3+ CONFIRMED or equivalent)
+    # Medium: 3-4 points  
+    # Low: <3 points (mostly SUSPECTED or single item)
+    if total_points >= 5:
         rating = "High"
-    elif total_score >= 50:
+    elif total_points >= 3:
         rating = "Medium"
     else:
         rating = "Low"
     
     return {
-        "score": round(total_score, 1),
+        "points": total_points,
         "rating": rating,
         "breakdown": {
-            "confirmed_count": confirmed,
-            "suspected_count": suspected,
-            "total_evidence": total,
-            "quality_factor": round(quality_factor, 1),
-            "source_factor": round(source_factor, 1),
-            "coverage_factor": round(coverage_factor, 1),
-            "hypothesis_factor": round(hypothesis_factor, 1),
-            "distinct_assets": asset_count,
-            "trusted_source_ratio": round(confirmed / total * 100, 1) if total > 0 else 0
+            "confirmed_count": confirmed_count,
+            "suspected_count": suspected_count,
+            "trusted_evidence_count": trusted_count,
+            "total_evidence": total_evidence,
+            "distinct_assets": len(distinct_assets),
+            "points_calculation": f"{confirmed_count}*2 + {suspected_count}*1 + {trusted_count}*1 = {total_points}"
         }
     }
+
+
+def score_hypothesis_per_asset(db, inc_id, hypothesis_name, cfg):
+    """
+    Score a hypothesis by analyzing which assets it mentions
+    and computing confidence based on evidence for those assets.
+    
+    Returns the highest-scoring asset's band for the hypothesis.
+    """
+    # Extract assets from hypothesis name (e.g., "failure of M-17" -> ["M-17"])
+    # This is a simple heuristic - could be improved with NLP
+    all_assets = db.execute(
+        "SELECT DISTINCT asset FROM evidence WHERE inc=?",
+        (inc_id,)
+    ).fetchall()
+    
+    best_score = None
+    best_band = "Low"
+    
+    for (asset,) in all_assets:
+        if asset and asset.upper() in hypothesis_name.upper():
+            score_result = calculate_hypothesis_per_asset_score(db, inc_id, asset, cfg)
+            if best_score is None or score_result["points"] > best_score:
+                best_score = score_result["points"]
+                best_band = score_result["rating"]
+    
+    return best_band if best_score is not None else "Low"
 
 
 def validate_hypothesis_confidence(db, hyp_id):
@@ -169,8 +235,6 @@ def validate_hypothesis_confidence(db, hyp_id):
     band = hyp[2]
     
     # Count evidence supporting this hypothesis
-    # (This would be tracked in a hyp_evidence linking table in production)
-    # For now, we validate that there's enough total evidence
     evidence_count = db.execute(
         "SELECT COUNT(*) as cnt FROM evidence WHERE inc=?",
         (inc_id,)
@@ -182,3 +246,4 @@ def validate_hypothesis_confidence(db, hyp_id):
         return False, f"'Medium' confidence needs 1+ evidence items; found {evidence_count}"
     
     return True, "ok"
+

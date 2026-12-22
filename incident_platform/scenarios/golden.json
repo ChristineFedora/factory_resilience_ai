@@ -474,6 +474,26 @@
     "batch": "T2",
     "pct": 0.015
    }
+  },
+  {
+   "id": "e40",
+   "t": 8.0,
+   "kind": "propose",
+   "data": {
+    "action": "A-C",
+    "type": "CLOSE",
+    "note": "incident resolved"
+   }
+  },
+  {
+   "id": "e41",
+   "t": 8.0,
+   "kind": "decide",
+   "data": {
+    "action": "A-C",
+    "user": "quinn",
+    "decision": "APPROVE"
+   }
   }
  ]
 }
