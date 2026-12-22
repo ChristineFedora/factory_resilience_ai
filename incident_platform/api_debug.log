@@ -3,29 +3,39 @@ API Server started
 [ROUTE] get_incident called
 [DEBUG] Inside try block
 [DEBUG] init() complete
-[DEBUG] inc = <sqlite3.Row object at 0x000002242C88E0B0>
+[DEBUG] inc = None
 
 [ROUTE] get_incident called
 [DEBUG] Inside try block
 [DEBUG] init() complete
-[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD7130>
+[DEBUG] inc = None
 
 [ROUTE] get_incident called
 [DEBUG] Inside try block
 [DEBUG] init() complete
-[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD6FE0>
+[DEBUG] inc = None
 
 [ROUTE] get_incident called
 [DEBUG] Inside try block
 [DEBUG] init() complete
-[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD6110>
+[DEBUG] inc = <sqlite3.Row object at 0x000001CF559E7CA0>
 
 [ROUTE] get_incident called
 [DEBUG] Inside try block
 [DEBUG] init() complete
-[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD6F80>
+[DEBUG] inc = <sqlite3.Row object at 0x000001CF559E4C10>
 
 [ROUTE] get_incident called
 [DEBUG] Inside try block
 [DEBUG] init() complete
-[DEBUG] inc = <sqlite3.Row object at 0x000002242CCD79D0>
+[DEBUG] inc = <sqlite3.Row object at 0x000001CF559E7640>
+
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = None
+
+[ROUTE] get_incident called
+[DEBUG] Inside try block
+[DEBUG] init() complete
+[DEBUG] inc = None
