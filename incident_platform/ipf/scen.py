@@ -14,6 +14,8 @@ def setup(db, s):
         db.execute("insert into parts values (?,?,?,?)", tuple(p))
     for b in s.get("batches", []):
         db.execute("insert into batch values (?,?,?,?,?,?)", tuple(b))
+    for h in s.get("history", []):
+        db.execute("insert or ignore into history values (?,?,?,?,?)", tuple(h))
     db.commit()
 
 def run(path, cfg, seed=1, dbpath=":memory:", until=None, ai=None, **gen_kw):

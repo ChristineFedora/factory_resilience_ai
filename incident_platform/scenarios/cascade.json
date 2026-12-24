@@ -147,7 +147,7 @@
    "data": {
     "asset": "M-30",
     "name": "vibration",
-    "value": 6.1
+    "value": 8.6
    }
   },
   {
@@ -157,22 +157,11 @@
    "data": {
     "asset": "M-31",
     "name": "vibration",
-    "value": 6.0
+    "value": 8.6
    }
   },
   {
    "id": "c6",
-   "t": 0,
-   "kind": "evidence",
-   "data": {
-    "label": "CONFIRMED",
-    "text": "PUMP-1 pressure alert detected",
-    "asset": "PUMP-1",
-    "source": "TELEMETRY"
-   }
-  },
-  {
-   "id": "c7",
    "t": 0.5,
    "kind": "evidence",
    "data": {
@@ -183,7 +172,7 @@
    }
   },
   {
-   "id": "c8",
+   "id": "c7",
    "t": 1.0,
    "kind": "hold",
    "data": {
@@ -192,7 +181,7 @@
    }
   },
   {
-   "id": "c9",
+   "id": "c8",
    "t": 1.0,
    "kind": "hold",
    "data": {
@@ -201,7 +190,7 @@
    }
   },
   {
-   "id": "c10",
+   "id": "c9",
    "t": 1.0,
    "kind": "evidence",
    "data": {
@@ -212,7 +201,7 @@
    }
   },
   {
-   "id": "c11",
+   "id": "c10",
    "t": 1.0,
    "kind": "evidence",
    "data": {
@@ -223,7 +212,7 @@
    }
   },
   {
-   "id": "c12",
+   "id": "c11",
    "t": 1.5,
    "kind": "propose",
    "data": {
@@ -232,7 +221,7 @@
    }
   },
   {
-   "id": "c13",
+   "id": "c12",
    "t": 1.5,
    "kind": "decide",
    "data": {
@@ -242,7 +231,7 @@
    }
   },
   {
-   "id": "c14",
+   "id": "c13",
    "t": 2.0,
    "kind": "evidence",
    "data": {
@@ -254,29 +243,29 @@
    }
   },
   {
-   "id": "c15",
+   "id": "c14",
    "t": 2.0,
    "kind": "evidence",
    "data": {
-    "label": "CONFIRMED",
+    "label": "SUSPECTED",
     "text": "Low pressure affecting M-30",
     "asset": "M-30",
     "source": "analysis"
    }
   },
   {
-   "id": "c16",
+   "id": "c15",
    "t": 2.0,
    "kind": "evidence",
    "data": {
-    "label": "CONFIRMED",
+    "label": "SUSPECTED",
     "text": "Low pressure affecting M-31",
     "asset": "M-31",
     "source": "analysis"
    }
   },
   {
-   "id": "c17",
+   "id": "c16",
    "t": 2.0,
    "kind": "propose",
    "data": {
@@ -286,7 +275,7 @@
    }
   },
   {
-   "id": "c18",
+   "id": "c17",
    "t": 2.0,
    "kind": "decide",
    "data": {
@@ -296,7 +285,7 @@
    }
   },
   {
-   "id": "c19",
+   "id": "c18",
    "t": 2.0,
    "kind": "decide",
    "data": {
@@ -306,7 +295,7 @@
    }
   },
   {
-   "id": "c20",
+   "id": "c19",
    "t": 3.0,
    "kind": "work_done",
    "data": {
@@ -314,7 +303,7 @@
    }
   },
   {
-   "id": "c21",
+   "id": "c20",
    "t": 3.0,
    "kind": "propose",
    "data": {
@@ -323,7 +312,7 @@
    }
   },
   {
-   "id": "c22",
+   "id": "c21",
    "t": 3.0,
    "kind": "decide",
    "data": {
@@ -333,7 +322,7 @@
    }
   },
   {
-   "id": "c23",
+   "id": "c22",
    "t": 3.5,
    "kind": "plan",
    "data": {
@@ -345,7 +334,7 @@
    }
   },
   {
-   "id": "c24",
+   "id": "c23",
    "t": 3.5,
    "kind": "plan",
    "data": {
@@ -357,11 +346,24 @@
    }
   },
   {
-   "id": "c25",
+   "id": "c24",
    "t": 7.0,
    "kind": "output",
    "data": {
     "line": "L-15",
+    "t0": 0,
+    "t1": 1,
+    "out": 60,
+    "rej": 3,
+    "kind": "RUN"
+   }
+  },
+  {
+   "id": "c25",
+   "t": 7.0,
+   "kind": "output",
+   "data": {
+    "line": "L-16",
     "t0": 0,
     "t1": 1,
     "out": 60,
@@ -374,11 +376,11 @@
    "t": 7.0,
    "kind": "output",
    "data": {
-    "line": "L-16",
-    "t0": 0,
-    "t1": 1,
-    "out": 60,
-    "rej": 3,
+    "line": "L-15",
+    "t0": 3.5,
+    "t1": 7,
+    "out": 210,
+    "rej": 10,
     "kind": "RUN"
    }
   },
@@ -387,7 +389,7 @@
    "t": 7.0,
    "kind": "output",
    "data": {
-    "line": "L-15",
+    "line": "L-16",
     "t0": 3.5,
     "t1": 7,
     "out": 210,
@@ -398,19 +400,6 @@
   {
    "id": "c28",
    "t": 7.0,
-   "kind": "output",
-   "data": {
-    "line": "L-16",
-    "t0": 3.5,
-    "t1": 7,
-    "out": 210,
-    "rej": 10,
-    "kind": "RUN"
-   }
-  },
-  {
-   "id": "c29",
-   "t": 7.0,
    "kind": "validation",
    "data": {
     "batch": "C1",
@@ -418,12 +407,21 @@
    }
   },
   {
-   "id": "c30",
+   "id": "c29",
    "t": 7.0,
    "kind": "deadline",
    "data": {
     "order": "ORD-3"
    }
   }
+ ],
+ "history": [
+  [
+   "HX-4",
+   "PUMP-1",
+   "seal leak",
+   "replace seal",
+   60
+  ]
  ]
 }

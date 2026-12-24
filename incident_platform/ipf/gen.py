@@ -25,6 +25,6 @@ def make(db, seed=1, plants=2, lines=2, machines=3, hist=20):
             db.execute("insert into tech values (?,?,?)", (f"{P}-T{k+1}", P, 0.0))
     causes = ["bearing wear", "coolant fault", "sensor drift", "power dip", "belt slip"]
     for i in range(hist):
-        db.execute("insert into history values (?,?,?,?)", (f"H{i+1}", r.choice(ms), r.choice(causes), r.choice(["replace", "adjust", "clean"])))
+        db.execute("insert into history values (?,?,?,?,?)", (f"H{i+1}", r.choice(ms), r.choice(causes), r.choice(["replace", "adjust", "clean"]), (i + 1) * 11))
     db.commit()
     return {"assets": db.execute("select count(*) c from asset").fetchone()["c"], "history": hist}

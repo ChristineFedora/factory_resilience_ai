@@ -225,7 +225,7 @@ class Eng:
         ver = (self.db.execute("select max(ver) m from hyp where inc=?", (inc,)).fetchone()["m"] or 0) + 1
         
         # Compute Python-derived confidence band for this incident
-        calc_band = score.calculate_hypothesis_confidence(self.db, inc, self.cfg)
+        labels = {x["id"]: x["label"] for x in ev}
         
         if resp is None:
             # fallback: still useful without the AI (graph facts only), clearly marked
@@ -233,17 +233,19 @@ class Eng:
             names = [(f"possible shared dependency {d} (rule-based, AI unavailable)", "Low") for d in ctx["common"]] or \
                     [(f"independent failure of {a} (rule-based, AI unavailable)", "Low") for a in abn]
             for n, b in names:
-                self.db.execute("insert into hyp(inc,name,band,calc,status,ver) values (?,?,?,?,?,?)", (inc, n, b, calc_band, "CURRENT", ver))
+                self.db.execute("insert into hyp(inc,name,band,calc,status,ver) values (?,?,?,?,?,?)", (inc, n, b, "Low", "CURRENT", ver))
             return
         
         # For each AI-generated hypothesis, compute calc band and flag if needed
         for h in resp.hyps:
+            pts = score.points(labels, [c.evidence_id for c in h.cites])
+            calc_band = score.band(pts)
             flag = 1 if score.should_flag_hypothesis(h.band, calc_band) else 0
-            self.db.execute("insert into hyp(inc,name,band,calc,status,ver,flag) values (?,?,?,?,?,?,?)", 
-                           (inc, h.name, h.band, calc_band, "CURRENT", ver, flag))
+            self.db.execute("insert into hyp(inc,name,band,calc,status,ver,flag) values (?,?,?,?,?,?,?)",
+                            (inc, h.name, h.band, calc_band, "CURRENT", ver, flag))
             if flag:
                 audit.log(self.db, inc, t, "system", "band_flag", 
-                         {"hypothesis": h.name, "ai_band": h.band, "calc_band": calc_band})
+                         {"hypothesis": h.name, "ai_band": h.band, "calc_band": calc_band, "points": pts})
         
         audit.log(self.db, inc, t, "ai", "investigated", {"top": [h.name for h in resp.hyps][:2], "gaps": resp.gaps,
                                                           "recs": [r.action for r in resp.recs]})

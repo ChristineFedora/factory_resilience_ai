@@ -91,8 +91,8 @@ def post(path, body=None):
 
 def chip(text):
     t = str(text or "Unknown")
-    tones = {"green": ["ON_TRACK", "MET", "APPROVED", "RESOLVED", "CLOSED"],
-             "red": ["MISSED", "PARTIAL", "REJECTED"],
+    tones = {"green": ["FIRST OCCURRENCE", "ON_TRACK", "MET", "APPROVED", "RESOLVED", "CLOSED"],
+             "red": ["MISSED", "PARTIAL", "REJECTED", "RECURRING"],
              "amber": ["PENDING", "PROPOSED", "OPEN", "RETURNED"]}
     tone = next((c for c, words in tones.items() if t.upper() in words), "grey")
     return f"<span class='chip {tone}'>{escape(t)}</span>"
@@ -376,6 +376,31 @@ if now == 0:
         st.info("No hypotheses yet.")
 
 elif now == 1:
+    rec, imp = get(data, "recurrence", {}), get(data, "impact", {})
+    st.markdown("### New or recurring?")
+    if rec:
+        with st.container(border=True):
+            html(chip(get(rec, "verdict")))
+            for ln in get(rec, "lines", []):
+                st.write(f"- {ln}")
+        if get(rec, "past", []):
+            st.caption("Earlier incidents on record")
+            st.dataframe(pd.DataFrame(rec["past"]).rename(columns={"asset": "Asset", "cause": "Cause", "fix": "Fix", "days_ago": "Days ago"}),
+                         hide_index=True, width="stretch")
+        if get(rec, "readings", []):
+            st.caption("Readings over their limit in this incident")
+            st.dataframe(pd.DataFrame(rec["readings"]), hide_index=True, width="stretch")
+    else:
+        st.info("Not enough readings yet to compare with past incidents.")
+    if imp:
+        st.markdown("### What is affected")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Order", f"{get(imp, 'order')}", f"{get(imp, 'qty')} units")
+        c2.metric("Units short", get(imp, "short"))
+        c3.metric("Units on hold", get(imp, "held"))
+        c4.metric("Due at hour", get(imp, "due"))
+        st.caption(f"Abnormal assets: {', '.join(get(imp, 'assets', [])) or 'none'}. "
+                   f"Shared dependency: {', '.join(get(imp, 'shared', [])) or 'none found'}.")
     st.markdown("### Dependency map")
     g = get(data, "graph", {})
     nodes = get(g, "nodes", [])
@@ -418,11 +443,25 @@ elif now == 2:
                 st.write(f"{i}. {r}")
     with right:
         st.markdown("### Actions")
+        todo = [x for x in approvals if get(x, "status") == "AWAITING_APPROVAL"]
+        if todo and not any(get(x, "can_act") for x in todo):
+            need = sorted({get(x, "required_role") for x in todo})
+            st.info("These actions are waiting, but your current role cannot decide them. "
+                    f"Switch Acting as to: {', '.join(need)}.")
+        approvals = sorted(approvals, key=lambda x: get(x, "status") != "AWAITING_APPROVAL")
         for a in approvals:
             key = str(get(a, "id"))
             with st.container(border=True):
                 html(f"<b>{escape(str(get(a, 'action')))}</b> {chip(get(a, 'status'))}")
-                st.write(get(a, "detail"))
+                for lab, txt in get(a, "brief", []):
+                    st.markdown(f"**{lab}:** {txt}")
+                cf = get(a, "confidence", {})
+                if cf:
+                    pct = int(get(cf, "pct", 0))
+                    tone = "green" if pct >= 75 else "amber" if pct >= 50 else "red"
+                    html(f"<span class='chip {tone}'>{pct}% confidence</span> {escape(str(get(cf, 'text')))}")
+                    st.progress(pct / 100)
+                    st.caption(get(cf, "basis"))
                 st.caption(f"{key}, version {get(a, 'version', '-')}. "
                            f"Needs: {get(a, 'required_role', '-')}. "
                            f"Approved by: {get(a, 'approved_by') or 'no one yet'}.")
@@ -431,11 +470,19 @@ elif now == 2:
                         kind = "primary" if act == "Approve" else "secondary"
                         if col.button(act, key=f"{key}-{act}", type=kind, width="stretch"):
                             confirm(f"{act}: {get(a, 'action')} ({key})?",
-                                    f"approvals/{quote(key, safe='')}/{act.lower()}")
+                                    f"api/approvals/{quote(key, safe='')}/{act.lower()}")
                 elif get(a, "blocked_reason"):
                     st.caption(get(a, "blocked_reason"))
         if not approvals:
-            st.info("No approval actions yet.")
+            st.info("No actions have been proposed yet. The platform proposes them as the "
+                    "incident develops, so step the simulation forward.")
+            if st.button("Advance to the next proposal", type="primary"):
+                for _ in range(25):
+                    post("api/simulation/next")
+                    fresh, _err = call("api/incident")
+                    if get(fresh, "approvals", []):
+                        break
+                st.rerun()
 
 else:
     rep = get(data, "report", {})

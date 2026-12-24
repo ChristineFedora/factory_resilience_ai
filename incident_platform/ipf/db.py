@@ -7,7 +7,7 @@ create table metric(asset text, name text, t real, value real);
 create table orders(id text primary key, qty int, due real);
 create table parts(part text, plant text, qty int, transit real);
 create table tech(id text primary key, plant text, free_at real);
-create table history(id text primary key, asset text, cause text, fix text);
+create table history(id text primary key, asset text, cause text, fix text, ago_d real);
 create table plan(line text, t0 real, t1 real, rate real, kind text);
 create table production(line text, t0 real, t1 real, out int, rej int, kind text);
 create table batch(id text primary key, line text, units int, kind text, status text, owner text);

@@ -481,8 +481,7 @@
    "kind": "propose",
    "data": {
     "action": "A-C",
-    "type": "CLOSE",
-    "note": "incident resolved"
+    "type": "CLOSE"
    }
   },
   {
@@ -495,5 +494,28 @@
     "decision": "APPROVE"
    }
   }
+ ],
+ "history": [
+  [
+   "HX-1",
+   "C-1",
+   "coolant pressure drop",
+   "replace pump seal",
+   38
+  ],
+  [
+   "HX-2",
+   "C-1",
+   "coolant pressure drop",
+   "replace pump seal",
+   95
+  ],
+  [
+   "HX-3",
+   "M-17",
+   "bearing wear",
+   "replace bearing",
+   120
+  ]
  ]
 }
