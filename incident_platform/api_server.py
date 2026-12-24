@@ -18,7 +18,7 @@ os.chdir(_script_dir)
 sys.path.insert(0, _script_dir)
 
 from ipf import config, db, engine, live, gen, flow, score, gate, brief
-from investigation_agent import get_investigation_agent, investigate_incident, AIModelWrapper
+from investigation_agent import investigate_incident, AIModelWrapper
 
 # Initialize Flask
 app = Flask(__name__)
@@ -35,7 +35,7 @@ def need_token():
         return jsonify({"error": "unauthorised"}), 401
 
 
-CORS(app, origins=["http://localhost:8501", "http://127.0.0.1:8501"])
+CORS(app, origins=os.getenv("CORS_ORIGINS", "http://localhost:8501,http://127.0.0.1:8501").split(","))
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,11 @@ def init():
     _initialized = True
 
 
+def target_time():
+    """Last event time of the loaded scenario, rounded up (used by the Run to time slider)."""
+    return max(1, int(-(-max([e.get("t", 0) for e in _scenario_events] or [1]) // 1)))
+
+
 @app.route("/api/health", methods=["GET"])
 def health():
     """Health check endpoint."""
@@ -80,144 +85,24 @@ def health():
 
 
 def build_dependency_graph(db, inc_id):
-    """Build dependency graph from evidence and hypotheses."""
-    try:
-        # Get all assets mentioned in evidence for this incident
-        assets = {}
-        rows = db.execute(
-            "SELECT DISTINCT asset FROM evidence WHERE inc=? AND asset IS NOT NULL",
-            (inc_id,)
-        ).fetchall()
-        
-        for row in rows:
-            asset = row[0]
-            if asset:
-                assets[asset] = True
-        
-        # Build nodes from assets
-        nodes = []
-        for asset in assets.keys():
-            nodes.append({
-                "id": asset,
-                "label": asset.replace("_", " ").title()
-            })
-        
-        # Build edges based on typical dependencies
-        edges = []
-        asset_list = list(assets.keys())
-        
-        # Add some logical connections based on common patterns
-        dependency_patterns = {
-            "web_server": ["database", "cache"],
-            "api": ["database", "message_queue"],
-            "cache": ["database"],
-            "message_queue": ["database"],
-            "database": []
-        }
-        
-        for source in asset_list:
-            for target in asset_list:
-                if source != target:
-                    source_key = source.lower().replace(" ", "_")
-                    target_key = target.lower().replace(" ", "_")
-                    
-                    # Check if there's a dependency pattern
-                    for pattern, deps in dependency_patterns.items():
-                        if pattern in source_key:
-                            for dep in deps:
-                                if dep in target_key:
-                                    edges.append({
-                                        "source": source,
-                                        "target": target
-                                    })
-        
-        return {
-            "image_url": None,
-            "caption": f"System dependency graph - {len(nodes)} components, {len(edges)} connections",
-            "nodes": nodes,
-            "edges": edges
-        }
-    except Exception as e:
-        logger.error(f"Error building dependency graph: {e}")
-        return {
-            "image_url": None,
-            "caption": "Dependency graph",
-            "nodes": [],
-            "edges": []
-        }
+    """Real asset links for this scenario (plant P0 holds the scenario's own assets)."""
+    ids = sorted(r[0] for r in db.execute("select id from asset where plant='P0'"))
+    keep = set(ids)
+    edges = [{"source": x, "target": y} for x, y in db.execute("select src,dst from link") if x in keep and y in keep]
+    return {"image_url": None, "caption": f"{len(ids)} assets and {len(edges)} links from the plant model",
+            "nodes": [{"id": i, "label": i} for i in ids], "edges": edges}
 
 
-def build_impact_ledger(db, evidence, inc_id):
-    """Build impact ledger from evidence and incident data."""
-    try:
-        # Calculate impact metrics
-        total_evidence = len(evidence)
-        
-        # Count evidence by source/type
-        evidence_by_source = {}
-        for e in evidence:
-            source = e.get("source", "unknown")
-            evidence_by_source[source] = evidence_by_source.get(source, 0) + 1
-        
-        # Build cards with metrics
-        cards = []
-        
-        # Total impact estimate (based on evidence count)
-        impact_severity = min(100, total_evidence * 15)
-        cards.append({
-            "label": "Impact Severity",
-            "value": f"{impact_severity}%",
-            "note": "Based on evidence accumulation"
-        })
-        
-        # Customer impact estimate
-        customer_impact = total_evidence * 50 if total_evidence > 0 else 0
-        cards.append({
-            "label": "Customers Affected",
-            "value": customer_impact,
-            "note": f"{total_evidence} evidence records"
-        })
-        
-        # Service degradation
-        degradation = min(99, total_evidence * 20)
-        cards.append({
-            "label": "Service Degradation",
-            "value": f"{degradation}%",
-            "note": "Estimated performance impact"
-        })
-        
-        # Financial impact estimate ($1000 per evidence record)
-        financial_impact = total_evidence * 1000
-        cards.append({
-            "label": "Financial Impact",
-            "value": f"${financial_impact:,}",
-            "note": "Estimated cost of downtime"
-        })
-        
-        # Build segments by evidence source
-        segments = []
-        for source, count in sorted(evidence_by_source.items()):
-            percentage = (count / total_evidence * 100) if total_evidence > 0 else 0
-            segments.append({
-                "segment": source or "Unknown",
-                "value": count,
-                "percentage": percentage
-            })
-        
-        # If no segments, add a default one
-        if not segments:
-            segments = [{"segment": "No data", "value": 0, "percentage": 0}]
-        
-        return {
-            "cards": cards,
-            "segments": segments
-        }
-    except Exception as e:
-        logger.error(f"Error building impact ledger: {e}")
-        return {
-            "cards": [],
-            "segments": []
-        }
+def build_impact_ledger(summ):
+    """Delivery impact from the real ledger, never estimated from evidence counts."""
+    a = (summ or {}).get("actual") or {}
+    if not a:
+        return {"cards": [], "segments": []}
+    cards = [{"label": "Units accepted", "value": a["accepted"], "note": "counted toward the order"},
+             {"label": "Units outstanding", "value": a["outstanding"], "note": "not yet delivered"},
+             {"label": "Units on quality hold", "value": a["held"], "note": "never counted as accepted"},
+             {"label": "Trial units", "value": a["trial"], "note": "counted only after quality sign-off"}]
+    return {"cards": cards, "segments": [{"segment": c["label"], "units": c["value"]} for c in cards]}
 
 
 @app.route("/api/incident", methods=["GET"])
@@ -232,7 +117,9 @@ def get_incident():
     print(f">>> [get_incident] Checking for open incidents...")
     
     # Try to get the current open incident, don't fall back to closed incidents
-    inc = _engine.cur()
+    inc = None
+    if _engine:
+        inc = _engine.cur() or _engine.last()
     
     if inc is None:
         print(f">>> [get_incident] No incident found - returning empty response")
@@ -256,73 +143,87 @@ def get_incident():
     
     # Get evidence from database
     evidence = []
-    try:
-        rows = _db.execute(
-            "SELECT id, label, text, asset, source FROM evidence WHERE inc=? ORDER BY rowid",
-            (inc_dict["id"],)
-        ).fetchall()
-        for r in rows:
-            evidence.append({
-                "id": r[0],
-                "label": r[1],
-                "value": r[2],
-                "asset": r[3],
-                "source": r[4]
-            })
-    except (TypeError, KeyError, IndexError) as e:
-        logger.error(f"Error fetching evidence for {inc_dict.get('id', 'unknown')}: {e}")
-        evidence = []
+    if _db:
+        try:
+            rows = _db.execute(
+                "SELECT id, label, text, asset, source FROM evidence WHERE inc=? ORDER BY rowid",
+                (inc_dict["id"],)
+            ).fetchall()
+            for r in rows:
+                evidence.append({
+                    "id": r[0],
+                    "label": r[1],
+                    "value": r[2],
+                    "asset": r[3],
+                    "source": r[4]
+                })
+        except (TypeError, KeyError, IndexError) as e:
+            logger.error(f"Error fetching evidence for {inc_dict.get('id', 'unknown')}: {e}")
+            evidence = []
     
     # Get hypotheses from hyp table (not hypothesis)
     hypotheses = []
-    try:
-        inc_id = inc_dict.get("id")
-        
-        # Only get CURRENT status ones - include calc, flag, and band
-        rows = _db.execute(
-            "SELECT id, name, band, calc, flag FROM hyp WHERE inc=? AND status='CURRENT' ORDER BY rowid DESC",
-            (inc_id,)
-        ).fetchall()
-        
-        for i, row in enumerate(rows):
-            hyp_id, name, ai_band, calc_band, flag = row[0], row[1], row[2], row[3], row[4]
-            hypotheses.append({
-                "id": hyp_id,
-                "title": name,
-                "band": ai_band,
-                "calc": calc_band,
-                "flag": bool(flag),
-                "description": f"Hypothesis {i+1} (AI: {ai_band}, Calc: {calc_band})" + (" [FLAGGED]" if flag else "")
-            })
-    except Exception as e:
-        logger.error(f"Error fetching hypotheses: {type(e).__name__}: {e}")
-        hypotheses = []
+    if _db:
+        try:
+            inc_id = inc_dict.get("id")
+            
+            # Only get CURRENT status ones - include calc, flag, and band
+            rows = _db.execute(
+                "SELECT id, name, band, calc, flag FROM hyp WHERE inc=? AND status='CURRENT' ORDER BY rowid DESC",
+                (inc_id,)
+            ).fetchall()
+            
+            for i, row in enumerate(rows):
+                hyp_id, name, ai_band, calc_band, flag = row[0], row[1], row[2], row[3], row[4]
+                hypotheses.append({
+                    "id": hyp_id,
+                    "title": name,
+                    "band": ai_band,
+                    "calc": calc_band,
+                    "flag": bool(flag),
+                    "description": f"Hypothesis {i+1} (AI: {ai_band}, Calc: {calc_band})" + (" [FLAGGED]" if flag else "")
+                })
+        except Exception as e:
+            logger.error(f"Error fetching hypotheses: {type(e).__name__}: {e}")
+            hypotheses = []
     
     # Get audit trail
     audit = []
-    try:
-        inc_id = inc_dict.get("id")
-        
-        all_rows = _db.execute(
-            "SELECT id, t, actor, kind, data FROM audit WHERE inc=? ORDER BY id DESC",
-            (inc_id,)
-        ).fetchall()
-        
-        for row in all_rows:
-            audit.append({
-                "id": row[0],
-                "timestamp": row[1],
-                "actor": row[2],
-                "type": row[3],
-                "details": row[4]
-            })
-    except Exception as e:
-        logger.error(f"Error fetching audit: {type(e).__name__}: {e}")
-        audit = []
-    
-    # Compute evidence score using Python scoring algorithm
+    if _db:
+        try:
+            inc_id = inc_dict.get("id")
+            
+            all_rows = _db.execute(
+                "SELECT id, t, actor, kind, data FROM audit WHERE inc=? ORDER BY id DESC",
+                (inc_id,)
+            ).fetchall()
+            
+            for row in all_rows:
+                audit.append({
+                    "id": row[0],
+                    "timestamp": row[1],
+                    "actor": row[2],
+                    "type": row[3],
+                    "details": row[4]
+                })
+        except Exception as e:
+            logger.error(f"Error fetching audit: {type(e).__name__}: {e}")
+            audit = []
+
+
     inc_id = inc_dict.get("id", "unknown")
-    evidence_score_data = score.calculate_evidence_score(_db, inc_id, _cfg)
+    summ = {}
+    if _engine:
+        try:
+            summ = _engine.summary()
+        except Exception as e:
+            logger.error(f"Error building summary: {e}")
+            summ = {}
+    try:
+        evidence_score_data = score.calculate_evidence_score(_db, inc_id, _cfg)
+    except Exception as e:
+        logger.error(f"Error computing evidence score: {e}")
+        evidence_score_data = {"score": 0, "rating": "n/a", "breakdown": {"confirmed_count": 0, "suspected_count": 0}}
     
     # Run investigation agent for hypotheses and recommendations
     try:
@@ -353,79 +254,101 @@ def get_incident():
         ai_status = "ERROR"
         decision_posture = "Investigation unavailable"
     
+    # Build hypothesis view with ordering
+    order = {"High": 0, "Medium": 1, "Low": 2}
+    hyp_view: list = []
+    if hypotheses_from_ai and isinstance(hypotheses_from_ai, list):
+        def get_sort_key(h):
+            calc_val = h.get("calc") if isinstance(h, dict) else None
+            return order.get(calc_val, 3) if isinstance(calc_val, str) else 3
+        hyp_view = [{"title": h.get("title", "Unknown") if isinstance(h, dict) else "Unknown", 
+                     "band": h.get("band") if isinstance(h, dict) else None, 
+                     "calc": h.get("calc") if isinstance(h, dict) else None, 
+                     "flag": h.get("flag") if isinstance(h, dict) else False,
+                     "description": f"AI confidence: {str(h.get('band', 'Unknown') if isinstance(h, dict) else 'Unknown').title()}. Evidence check: {str(h.get('calc', 'Unknown') if isinstance(h, dict) else 'Unknown').title()}."
+                                    + (" The two disagree, so a person should review the evidence." if (h.get("flag") if isinstance(h, dict) else False) else "")}
+                    for h in sorted(hypotheses_from_ai, key=get_sort_key)]
+    
     # Get current user's role
     current_user = _current_user or "analyst"
-    current_role = _cfg.get("users", {}).get(current_user, "analyst")
+    current_role = _cfg.get("users", {}).get(current_user, "analyst") if _cfg else "analyst"
     
     # Build acting_users from config
     acting_users = []
-    for user, role in _cfg.get("users", {}).items():
-        acting_users.append({"name": user, "role": role})
+    if _cfg:
+        for user, role in _cfg.get("users", {}).items():
+            acting_users.append({"name": user, "role": role})
     
     # Get approval actions from database
     approvals = []
     rec, imp = {}, {}
-    try:
-        inc_id = inc_dict.get("id")
-        c = brief.ctx(_db, _cfg, _engine.graph(), inc_id)
-        rec, imp = brief.recurrence(_db, _cfg, c), brief.impact(c)
-        rows = _db.execute(
-            "SELECT id, kind, status, ver, note FROM action WHERE inc=? ORDER BY rowid DESC",
-            (inc_id,)
-        ).fetchall()
-        
-        for row in rows:
-            action_id, kind, status, ver, note = row[0], row[1], row[2], row[3], row[4]
-            
-            # Get required roles for this action type
-            required_roles = _cfg.get("approvals", {}).get(kind, [])
-            
-            # Check if current user can approve this action
-            can_act = current_role in required_roles and status == "AWAITING_APPROVAL"
-            
-            # Get approval details
-            approval_rows = _db.execute(
-                "SELECT role, who, decision FROM approval WHERE action=? AND ver=? AND valid=1",
-                (action_id, ver)
+    if _db and _engine and _cfg:
+        try:
+            inc_id = inc_dict.get("id")
+            c = brief.ctx(_db, _cfg, _engine.graph(), inc_id)
+            rec, imp = brief.recurrence(_db, _cfg, c), brief.impact(c)
+            rows = _db.execute(
+                "SELECT id, kind, status, ver, note FROM action WHERE inc=? ORDER BY rowid DESC",
+                (inc_id,)
             ).fetchall()
             
-            approved_by = None
-            if approval_rows:
-                approved_by = ", ".join([r[1] for r in approval_rows if r[2] == "APPROVE"])
-            
-            blocked_reason = None
-            if not can_act:
-                if status != "AWAITING_APPROVAL":
-                    blocked_reason = f"Action is {status.lower()}"
-                else:
-                    blocked_reason = f"Requires {', '.join(required_roles)} role" if required_roles else "No role specified"
-            
-            extra = brief.for_action(_db, _cfg, c, kind, note)
-            approvals.append({
-                "brief": extra["lines"],
-                "confidence": extra["confidence"],
-                "id": action_id,
-                "action": kind,
-                "detail": note or f"{kind} action for incident",
-                "status": status,
-                "version": ver,
-                "required_role": ", ".join(required_roles) if required_roles else "none",
-                "approved_by": approved_by,
-                "can_act": can_act,
-                "blocked_reason": blocked_reason
-            })
-    except Exception as e:
-        logger.error(f"Error fetching approvals: {type(e).__name__}: {e}")
-        approvals = []
+            for row in rows:
+                action_id, kind, status, ver, note = row[0], row[1], row[2], row[3], row[4]
+                
+                # Get required roles for this action type
+                required_roles = _cfg.get("approvals", {}).get(kind, [])
+                
+                # Check if current user can approve this action
+                can_act = current_role in required_roles and status == "AWAITING_APPROVAL"
+                
+                # Get approval details
+                approval_rows = _db.execute(
+                    "SELECT role, who, decision FROM approval WHERE action=? AND ver=? AND valid=1",
+                    (action_id, ver)
+                ).fetchall()
+                
+                approved_by = None
+                if approval_rows:
+                    approvers = [r[1] for r in approval_rows if r[2] == "APPROVE"]
+                    approved_by = ", ".join(approvers) if approvers else None
+                
+                blocked_reason = None
+                if not can_act:
+                    if status != "AWAITING_APPROVAL":
+                        blocked_reason = f"Action is {status.lower()}"
+                    else:
+                        blocked_reason = f"Requires {', '.join(required_roles)} role" if required_roles else "No role specified"
+                
+                try:
+                    extra = brief.for_action(_db, _cfg, c, kind, note)
+                except Exception as e:
+                    logger.error(f"Brief failed for {action_id}: {e}")
+                    extra = {}
+                approvals.append({
+                    "brief": extra.get("lines", []),
+                    "confidence": extra.get("confidence", {}),
+                    "id": action_id,
+                    "action": kind,
+                    "detail": note or f"{kind} action for incident",
+                    "status": status,
+                    "version": ver,
+                    "required_role": ", ".join(required_roles) if required_roles else "none",
+                    "approved_by": approved_by,
+                    "can_act": can_act,
+                    "blocked_reason": blocked_reason
+                })
+        except Exception as e:
+            logger.error(f"Error fetching approvals: {type(e).__name__}: {e}")
+            approvals = []
     
     # Build comprehensive response
     return jsonify({
         "incident": {
             "id": inc_dict.get("id", "unknown"),
             "status": inc_dict.get("status", "OPEN"),
-            "delivery_status": "ON_TRACK",
-            "escalated": False,
-            "reopened_count": 0,
+            "delivery_status": summ.get("delivery") or "ON_TRACK",
+            "escalated": bool(inc_dict.get("esc")),
+            "reopened_count": inc_dict.get("reopen", 0),
             "simulated_time": _simulation_time,
             "guardrail_message": None
         },
@@ -439,7 +362,7 @@ def get_incident():
         "impact": imp,
         "scenarios": get_scenarios(),
         "simulation": {
-            "target_time": 100
+            "target_time": target_time()
         },
         "scenario": {
             "hypothesis": inc_dict.get("note", "Incident under review")
@@ -449,12 +372,12 @@ def get_incident():
             {"label": "Total Evidence", "value": len(evidence), "note": "pieces of data"},
             {"label": "Hypotheses", "value": len(hypotheses_from_ai), "note": "likely causes"},
             {"label": "Status", "value": inc_dict.get("status", "OPEN"), "note": "current state"},
-            {"label": "Duration", "value": f"{_simulation_time}s", "note": "simulated time"}
+            {"label": "Duration", "value": f"{_simulation_time:g} h", "note": "simulated time"}
         ],
-        "hypotheses": hypotheses_from_ai,
+        "hypotheses": hyp_view or hypotheses_from_ai,
         "evidence": evidence,
         "graph": build_dependency_graph(_db, inc_dict.get("id")),
-        "ledger": build_impact_ledger(_db, evidence, inc_dict.get("id")),
+        "ledger": build_impact_ledger(summ),
         "ai_status": ai_status,
         "decision_posture": decision_posture,
         "recommendations": recommendations_from_ai,
@@ -464,7 +387,8 @@ def get_incident():
             "fields": [
                 {"label": "ID", "value": inc_dict.get("id", "unknown")},
                 {"label": "Status", "value": inc_dict.get("status", "OPEN")},
-                {"label": "Description", "value": inc_dict.get("note", "No description")},
+                {"label": "Delivery", "value": summ.get("delivery") or "n/a"},
+                {"label": "Times reopened", "value": inc_dict.get("reopen", 0)},
                 {"label": "Evidence Score", "value": f"{evidence_score_data['score']}/100 ({evidence_score_data['rating']})"},
                 {"label": "Confirmed Evidence", "value": evidence_score_data['breakdown']['confirmed_count']},
                 {"label": "Suspected Evidence", "value": evidence_score_data['breakdown']['suspected_count']}
@@ -480,7 +404,11 @@ def set_acting_user():
     """Set the current acting user."""
     global _current_user
     data = request.get_json(silent=True) or {}
-    _current_user = data.get("name", "analyst")
+    name = data.get("name", "analyst")
+    init()
+    if _cfg and name != "analyst" and name not in _cfg.get("users", {}):
+        return jsonify({"success": False, "error": f"Unknown user: {name}"}), 400
+    _current_user = name
     return jsonify({"success": True, "user": _current_user}), 200
 
 
@@ -488,8 +416,6 @@ def set_acting_user():
 def select_scenario():
     """Load a scenario by ID."""
     global _db, _engine, _cfg, _simulation_time, _initialized, _scenario_events, _event_index
-    
-    import sys
     
     data = request.get_json(silent=True) or {}
     scenario_id = data.get("scenario_id", "golden")
@@ -567,7 +493,8 @@ def simulation_next():
         _engine.handle(event)
         _simulation_time = event.get("t", _simulation_time + 1)
         logger.info(f"Processed event {_event_index}: {event.get('kind')} at t={_simulation_time}")
-        _db.commit()  # Ensure data is persisted
+        if _db:
+            _db.commit()  # Ensure data is persisted
     except Exception as e:
         logger.error(f"Failed to process event: {e}")
         import traceback
@@ -596,7 +523,8 @@ def simulation_run_to():
             _engine.handle(event)
             _event_index += 1
             _simulation_time = event.get("t", _simulation_time + 1)
-        _db.commit()  # Ensure data is persisted
+        if _db:
+            _db.commit()  # Ensure data is persisted
         logger.info(f"Simulation run to t={_simulation_time}, processed {_event_index} events")
     except Exception as e:
         logger.error(f"Failed to run simulation: {e}")
@@ -625,7 +553,8 @@ def simulation_run_all():
             _engine.handle(event)
             _event_index += 1
             _simulation_time = event.get("t", _simulation_time + 1)
-        _db.commit()  # Ensure data is persisted
+        if _db:
+            _db.commit()  # Ensure data is persisted
         logger.info(f"[run-all] Simulation complete: t={_simulation_time}, processed {_event_index} total events")
     except Exception as e:
         logger.error(f"[run-all] Failed to run simulation: {e}")
@@ -639,7 +568,7 @@ def simulation_run_all():
 @app.route("/api/simulation/reset", methods=["POST"])
 def simulation_reset():
     """Reset simulation."""
-    global _simulation_time, _initialized, _engine, _current_user, _scenario_events, _event_index
+    global _simulation_time, _initialized, _engine, _current_user, _scenario_events, _event_index, _db
     logger.info("[reset] Called")
     _simulation_time = 0
     _initialized = False
@@ -647,14 +576,10 @@ def simulation_reset():
     _scenario_events = []  # Clear scenario events
     _event_index = 0  # Reset event counter
     
-    # Reset the engine to clear all incidents and their data
-    if _engine:
-        try:
-            _engine.reset()
-            logger.info("[reset] Engine reset successfully")
-        except Exception as e:
-            logger.error(f"Error resetting engine: {e}")
-    
+    # The audit log is append-only, so reset means starting a fresh database
+    _db = None
+    _engine = None
+
     return jsonify({"success": True}), 200
 
 
@@ -666,6 +591,9 @@ def approve_action(approval_id, action):
     
     if action.upper() not in ["APPROVE", "RETURN", "REJECT"]:
         return jsonify({"success": False, "error": f"Invalid action: {action}"}), 400
+    
+    if not _db or not _engine:
+        return jsonify({"success": False, "error": "Database or engine not initialized"}), 500
     
     try:
         # Get the action details from database
@@ -681,7 +609,8 @@ def approve_action(approval_id, action):
         who = _current_user or "analyst"
         result = _engine.on_decide(_simulation_time, {"action": approval_id, "user": who,
                                                        "decision": action.upper(), "reason": reason})
-        _db.commit()
+        if _db:
+            _db.commit()
 
         if result == "duplicate":
             return jsonify({"success": False, "error": "This decision has already been recorded"}), 400
@@ -712,4 +641,7 @@ def get_scenarios():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    port = int(os.environ.get("PORT", 5000))
+    # Render sets RENDER and needs 0.0.0.0; on your own PC stay private on 127.0.0.1
+    host = os.environ.get("HOST", "0.0.0.0" if os.environ.get("RENDER") else "127.0.0.1")
+    app.run(host=host, port=port, debug=False)
